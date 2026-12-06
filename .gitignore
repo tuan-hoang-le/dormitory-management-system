@@ -1,0 +1,16 @@
+*.md
+!README.md
+!**/README.md
+CLAUDE.md
+**/CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+backend/target/
+*.class
+*.log
+*.iml
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

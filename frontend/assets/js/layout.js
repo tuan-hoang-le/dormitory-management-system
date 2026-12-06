@@ -7,7 +7,12 @@ const Auth = {
     sessionStorage.setItem('ktx_user', JSON.stringify(a));
     return true;
   },
-  logout() { sessionStorage.removeItem('ktx_user'); location.href = 'login.html'; },
+  async logout() {
+    const u = this.user();
+    if (u && u.remote && typeof RemoteAuth !== 'undefined') await RemoteAuth.logout();
+    sessionStorage.removeItem('ktx_user');
+    location.href = 'login.html';
+  },
   require() { const u = this.user(); if (!u) { location.href = 'login.html'; } return u; }
 };
 
