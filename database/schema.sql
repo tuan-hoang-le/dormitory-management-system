@@ -157,7 +157,6 @@ CREATE TABLE invoices (
     created_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_invoices_code UNIQUE (invoice_code),
-    CONSTRAINT uk_invoices_contract_period UNIQUE (contract_id, billing_period),
     CONSTRAINT ck_invoices_total CHECK (total_amount >= 0),
     CONSTRAINT ck_invoices_status CHECK (status IN ('UNPAID', 'PARTIALLY_PAID', 'PAID', 'CANCELLED')),
     CONSTRAINT fk_invoices_student FOREIGN KEY (student_id) REFERENCES students (student_id),
@@ -165,6 +164,7 @@ CREATE TABLE invoices (
     CONSTRAINT fk_invoices_creator FOREIGN KEY (created_by) REFERENCES accounts (account_id)
 );
 
+CREATE INDEX idx_invoices_contract_period ON invoices (contract_id, billing_period);
 CREATE INDEX idx_invoices_student ON invoices (student_id);
 CREATE INDEX idx_invoices_status_due ON invoices (status, due_date);
 

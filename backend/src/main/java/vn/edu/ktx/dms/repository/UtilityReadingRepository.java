@@ -11,6 +11,8 @@ import java.util.Optional;
 
 public interface UtilityReadingRepository extends JpaRepository<UtilityReading, Long> {
 
+    boolean existsByRoomIdAndUtilityTypeAndBillingPeriodGreaterThan(Long roomId, UtilityType type, String billingPeriod);
+
     Optional<UtilityReading> findByRoomIdAndUtilityTypeAndBillingPeriod(Long roomId, UtilityType type, String billingPeriod);
 
     Optional<UtilityReading> findFirstByRoomIdAndUtilityTypeAndBillingPeriodLessThanOrderByBillingPeriodDesc(Long roomId, UtilityType type, String billingPeriod);

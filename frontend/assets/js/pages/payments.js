@@ -17,7 +17,7 @@
         <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
           <div class="d-flex flex-wrap gap-2">
             ${isStaff ? `<div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-              <input id="fQ" class="form-control" placeholder="Mã HĐ, mã SV, họ tên..."></div>` : ''}
+              <input id="fQ" class="form-control" placeholder="Mã hóa đơn, mã HĐ, mã SV, họ tên..."></div>` : ''}
             <input id="fPeriod" type="month" class="form-control" style="width:auto" title="Kỳ thanh toán">
             <select id="fStatus" class="form-select" style="width:auto">${UI.options('invoice', '', 'Tất cả trạng thái')}</select>
             <div class="form-check align-self-center ms-1"><input class="form-check-input" type="checkbox" id="fOverdue"><label class="form-check-label" for="fOverdue">Quá hạn</label></div>

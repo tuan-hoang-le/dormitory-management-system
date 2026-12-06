@@ -51,7 +51,7 @@ public final class ContractDtos {
             Long id, String contractCode, Long studentId, String studentCode, String studentName, String roomCode,
             LocalDate startDate, LocalDate endDate, LocalDateTime signedAt, BigDecimal monthlyFee,
             ContractStatus status, LocalDateTime terminatedAt, String terminatedReason,
-            Long daysRemaining, boolean expiringSoon, LocalDateTime createdAt) {
+            Long daysRemaining, boolean expiringSoon, boolean needsFollowUp, LocalDateTime createdAt) {
     }
 
     public record HistoryResponse(Long id, ContractAction action, String oldValue, String newValue, String note,

@@ -28,6 +28,7 @@
     </div>`;
 
   const tbody = root.querySelector('#tbody');
+  const nextDay = d => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 
   const remaining = c => {
     if (c.daysRemaining === null || c.daysRemaining === undefined) return '<span class="text-muted">—</span>';
@@ -55,7 +56,7 @@
         <td class="text-nowrap">${UI.date(c.startDate)} → ${UI.date(c.endDate)}</td>
         <td class="text-end">${UI.money(c.monthlyFee)}</td>
         <td>${remaining(c)}</td>
-        <td>${UI.badge('contract', c.status)}${c.status === 'DRAFT' && c.signedAt ? '<div class="small text-muted">Đã ký, chờ hiệu lực</div>' : ''}</td>
+        <td>${UI.badge('contract', c.status)}${c.status === 'DRAFT' && c.signedAt ? '<div class="small text-muted">Đã ký, chờ hiệu lực</div>' : ''}${c.needsFollowUp ? '<div class="small text-danger">Vẫn đang ở phòng, cần lập HĐ mới hoặc trả phòng</div>' : ''}</td>
         <td class="text-end text-nowrap">${actions(c)}</td></tr>`).join('') || UI.empty(8);
     root.querySelector('#count').textContent = `${rows.length} hợp đồng`;
   };
@@ -67,9 +68,14 @@
       render();
       if (isStaff && !state.expiring && !state.status && !state.q) {
         const exp = state.rows.filter(c => c.expiringSoon);
+        const follow = state.rows.filter(c => c.needsFollowUp);
         const alert = root.querySelector('#expAlert');
-        alert.classList.toggle('d-none', !exp.length);
-        alert.innerHTML = `<i class="bi bi-alarm me-2"></i>Có <b>${exp.length}</b> hợp đồng sắp hết hạn trong 30 ngày: ${exp.map(c => UI.esc(`${c.contractCode} (${c.studentName})`)).join(', ')}`;
+        const list = arr => arr.map(c => UI.esc(`${c.contractCode} (${c.studentName})`)).join(', ');
+        alert.classList.toggle('d-none', !exp.length && !follow.length);
+        alert.innerHTML = [
+          exp.length ? `<div><i class="bi bi-alarm me-2"></i>Có <b>${exp.length}</b> hợp đồng sắp hết hạn trong 30 ngày: ${list(exp)}</div>` : '',
+          follow.length ? `<div class="mt-1"><i class="bi bi-exclamation-octagon me-2"></i>Có <b>${follow.length}</b> hợp đồng đã hết hạn nhưng sinh viên vẫn đang ở phòng: ${list(follow)}</div>` : ''
+        ].join('');
       }
     } catch (e) {
       tbody.innerHTML = UI.errorRow(8, e.message);
@@ -140,7 +146,7 @@
     title: `Gia hạn hợp đồng ${c.contractCode}`, submitText: 'Gia hạn', submitClass: 'btn-success',
     body: `<div class="row g-3">
       <div class="col-12"><div class="small text-muted">Thời hạn hiện tại: <b>${UI.date(c.startDate)} → ${UI.date(c.endDate)}</b> · Phòng ${UI.esc(c.roomCode || '—')}</div></div>
-      ${UI.field('Ngày kết thúc mới', `<input name="newEndDate" type="date" class="form-control" min="${c.endDate}" required>`, 6)}
+      ${UI.field('Ngày kết thúc mới', `<input name="newEndDate" type="date" class="form-control" min="${nextDay(c.endDate)}" required>`, 6)}
       ${UI.field('Ghi chú', '<input name="note" class="form-control" maxlength="500" placeholder="Lý do / thỏa thuận gia hạn">', 6)}
     </div>`,
     onSubmit: async d => {

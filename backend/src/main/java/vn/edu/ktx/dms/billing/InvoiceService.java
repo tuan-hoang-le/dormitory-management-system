@@ -46,6 +46,7 @@ public class InvoiceService {
                 .filter(i -> !overdueOnly || i.isOverdue(today))
                 .filter(i -> q.isEmpty()
                         || i.getInvoiceCode().toLowerCase(Locale.ROOT).contains(q)
+                        || i.getContract().getContractCode().toLowerCase(Locale.ROOT).contains(q)
                         || i.getStudent().getStudentCode().toLowerCase(Locale.ROOT).contains(q)
                         || i.getStudent().getFullName().toLowerCase(Locale.ROOT).contains(q))
                 .map(this::toResponse)
@@ -98,7 +99,8 @@ public class InvoiceService {
         int sequence = 1;
         for (Contract contract : contracts) {
             Student student = contract.getStudent();
-            if (invoiceRepository.existsByContractIdAndBillingPeriod(contract.getId(), period)) {
+            contractRepository.findByIdForUpdate(contract.getId());
+            if (invoiceRepository.existsByContractIdAndBillingPeriodAndStatusNot(contract.getId(), period, InvoiceStatus.CANCELLED)) {
                 skipped.add(contract.getContractCode() + " (" + student.getFullName() + "): đã có hóa đơn kỳ " + period);
                 continue;
             }
@@ -114,6 +116,9 @@ public class InvoiceService {
             addRoomFee(invoice, contract, ym);
             for (RoomAssignment stay : assignmentRepository.findForStudentDuring(student.getId(), periodStart, periodEnd)) {
                 Room room = stay.getRoom();
+                LocalDate chargeFrom = max(stay.getStartDate(), contract.getStartDate());
+                LocalDate chargeTo = stay.getEndDate() == null ? contract.effectiveEndDate() : min(stay.getEndDate(), contract.effectiveEndDate());
+                if (overlapDays(chargeFrom, chargeTo, ym) <= 0) continue;
                 for (UtilityType type : UtilityType.values()) {
                     Optional<UtilityReading> reading = readingCache.computeIfAbsent(room.getId() + ":" + type,
                             k -> readingRepository.findByRoomIdAndUtilityTypeAndBillingPeriod(room.getId(), type, period));
@@ -123,7 +128,7 @@ public class InvoiceService {
                     }
                     List<RoomAssignment> occupants = occupantsCache.computeIfAbsent(room.getId(),
                             k -> assignmentRepository.findInRoomDuring(room.getId(), periodStart, periodEnd));
-                    addUtilityFee(invoice, reading.get(), stay, occupants, ym);
+                    addUtilityFee(invoice, reading.get(), chargeFrom, chargeTo, occupants, ym);
                 }
             }
             created.add(invoiceRepository.save(invoice));
@@ -210,6 +215,9 @@ public class InvoiceService {
             throw BusinessException.badRequest("Số tiền thanh toán vượt quá số tiền còn nợ (" + formatMoney(remaining) + " VNĐ)");
         }
         String txCode = StringUtils.hasText(req.transactionCode()) ? req.transactionCode().trim() : null;
+        if (req.paymentMethod() == PaymentMethod.BANK_TRANSFER && txCode == null) {
+            throw BusinessException.badRequest("Thanh toán chuyển khoản phải có mã giao dịch");
+        }
         if (txCode != null && paymentRepository.existsByTransactionCode(txCode)) {
             throw BusinessException.conflict("Mã giao dịch " + txCode + " đã được ghi nhận trước đó");
         }
@@ -272,9 +280,17 @@ public class InvoiceService {
         invoice.addItem(InvoiceItem.of(FeeType.ROOM, label + " (" + days + "/" + monthDays + " ngày)", ratio, fee, amount));
     }
 
-    private void addUtilityFee(Invoice invoice, UtilityReading reading, RoomAssignment stay,
+    private static LocalDate max(LocalDate a, LocalDate b) {
+        return a.isAfter(b) ? a : b;
+    }
+
+    private static LocalDate min(LocalDate a, LocalDate b) {
+        return a.isBefore(b) ? a : b;
+    }
+
+    private void addUtilityFee(Invoice invoice, UtilityReading reading, LocalDate chargeFrom, LocalDate chargeTo,
                                List<RoomAssignment> occupants, YearMonth ym) {
-        long myDays = overlapDays(stay.getStartDate(), stay.getEndDate(), ym);
+        long myDays = overlapDays(chargeFrom, chargeTo, ym);
         long totalDays = occupants.stream().mapToLong(a -> overlapDays(a.getStartDate(), a.getEndDate(), ym)).sum();
         if (myDays <= 0 || totalDays <= 0) return;
         BigDecimal share = reading.totalAmount().multiply(BigDecimal.valueOf(myDays))

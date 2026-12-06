@@ -2,6 +2,7 @@ package vn.edu.ktx.dms.maintenance;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import vn.edu.ktx.dms.domain.RequestCategory;
 import vn.edu.ktx.dms.domain.RequestPriority;
@@ -19,7 +20,9 @@ public final class MaintenanceDtos {
             @NotBlank(message = "Vui lòng nhập tiêu đề") @Size(max = 200, message = "Tiêu đề tối đa 200 ký tự") String title,
             @NotNull(message = "Vui lòng chọn loại sự cố") RequestCategory category,
             @NotBlank(message = "Vui lòng mô tả sự cố") @Size(max = 2000, message = "Mô tả tối đa 2000 ký tự") String description,
-            @Size(max = 500, message = "Đường dẫn ảnh tối đa 500 ký tự") String imageUrl) {
+            @Size(max = 500, message = "Đường dẫn ảnh tối đa 500 ký tự")
+            @Pattern(regexp = "^\\s*(https?://\\S+)?\\s*$", flags = Pattern.Flag.CASE_INSENSITIVE,
+                    message = "Link ảnh phải bắt đầu bằng http:// hoặc https://") String imageUrl) {
     }
 
     public record AcceptRequest(

@@ -88,7 +88,7 @@
         ${UI.field('Loại sự cố', `<select name="category" class="form-select" required>${UI.options('category', 'ELECTRICAL')}</select>`, 4)}
         ${UI.field('Tiêu đề', '<input name="title" class="form-control" maxlength="200" required>', 8)}
         ${UI.field('Mô tả sự cố', '<textarea name="description" class="form-control" rows="4" maxlength="2000" required></textarea>')}
-        ${UI.field('Link ảnh minh họa (nếu có)', '<input name="imageUrl" type="url" class="form-control" maxlength="500" placeholder="https://...">')}
+        ${UI.field('Link ảnh minh họa (nếu có)', '<input name="imageUrl" type="url" pattern="https?://.+" class="form-control" maxlength="500" placeholder="https://...">')}
       </div>`,
       onSubmit: async d => {
         const r = await Http.post('/api/maintenance-requests', { ...d, imageUrl: d.imageUrl || null });
@@ -151,7 +151,7 @@
           <div class="col-md-2"><div class="small text-muted">Ưu tiên</div>${UI.badge('priority', x.priority)}</div>
           <div class="col-md-2"><div class="small text-muted">Phụ trách</div>${UI.esc(x.assignedToName || '—')}</div>
           <div class="col-12"><div class="small text-muted">Mô tả</div><div style="white-space:pre-wrap">${UI.esc(x.description)}</div></div>
-          ${x.imageUrl ? `<div class="col-12"><a href="${UI.esc(x.imageUrl)}" target="_blank" rel="noopener noreferrer"><i class="bi bi-image me-1"></i>Xem ảnh minh họa</a></div>` : ''}
+          ${x.imageUrl && /^https?:\/\//i.test(x.imageUrl) ? `<div class="col-12"><a href="${UI.esc(x.imageUrl)}" target="_blank" rel="noopener noreferrer"><i class="bi bi-image me-1"></i>Xem ảnh minh họa</a></div>` : ''}
           ${x.resolutionNote ? `<div class="col-12"><div class="alert alert-success py-2 mb-0"><b>Kết quả (${UI.datetime(x.resolvedAt)}):</b> ${UI.esc(x.resolutionNote)}</div></div>` : ''}
           ${x.rejectionReason ? `<div class="col-12"><div class="alert alert-danger py-2 mb-0"><b>Lý do từ chối:</b> ${UI.esc(x.rejectionReason)}</div></div>` : ''}
         </div>

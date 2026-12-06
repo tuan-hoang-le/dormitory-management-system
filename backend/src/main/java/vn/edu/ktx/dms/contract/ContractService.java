@@ -25,7 +25,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ContractService {
 
-    private static final List<ContractStatus> BLOCKING_STATUSES = List.of(ContractStatus.DRAFT, ContractStatus.ACTIVE);
+    private static final List<ContractStatus> BLOCKING_STATUSES = List.of(ContractStatus.DRAFT, ContractStatus.ACTIVE,
+            ContractStatus.EXPIRED, ContractStatus.TERMINATED);
+    private static final List<ContractStatus> OPEN_STATUSES = List.of(ContractStatus.DRAFT, ContractStatus.ACTIVE);
 
     private final ContractRepository contractRepository;
     private final ContractHistoryRepository historyRepository;
@@ -46,6 +48,7 @@ public class ContractService {
                 ? contractRepository.findByStudentIdWithStudent(currentUser.requireStudentId())
                 : contractRepository.findAllWithStudent();
         Map<Long, String> roomByStudent = currentRoomCodes();
+        Set<Long> withOpenContract = new HashSet<>(contractRepository.findStudentIdsWithStatus(OPEN_STATUSES));
         String q = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
         return contracts.stream()
                 .filter(c -> status == null || c.getStatus() == status)
@@ -53,7 +56,7 @@ public class ContractService {
                         || c.getContractCode().toLowerCase(Locale.ROOT).contains(q)
                         || c.getStudent().getStudentCode().toLowerCase(Locale.ROOT).contains(q)
                         || c.getStudent().getFullName().toLowerCase(Locale.ROOT).contains(q))
-                .map(c -> toResponse(c, roomByStudent.get(c.getStudent().getId())))
+                .map(c -> toResponse(c, roomByStudent.get(c.getStudent().getId()), withOpenContract))
                 .filter(r -> !expiringOnly || r.expiringSoon())
                 .toList();
     }
@@ -65,7 +68,8 @@ public class ContractService {
                 .map(h -> new HistoryResponse(h.getId(), h.getAction(), h.getOldValue(), h.getNewValue(), h.getNote(),
                         h.getChangedBy() == null ? "Hệ thống" : h.getChangedBy().getFullName(), h.getCreatedAt()))
                 .toList();
-        return new ContractDetail(toResponse(contract, currentRoomCode(contract.getStudent().getId())), history);
+        Set<Long> withOpenContract = new HashSet<>(contractRepository.findStudentIdsWithStatus(OPEN_STATUSES));
+        return new ContractDetail(toResponse(contract, currentRoomCode(contract.getStudent().getId()), withOpenContract), history);
     }
 
     @Transactional
@@ -270,9 +274,13 @@ public class ContractService {
     }
 
     private void ensureNoOverlap(Long studentId, LocalDate start, LocalDate end, Long excludeId) {
-        if (contractRepository.countOverlapping(studentId, BLOCKING_STATUSES, start, end, excludeId) > 0) {
-            throw BusinessException.conflict("Sinh viên đã có hợp đồng khác chồng lấn thời hạn này");
-        }
+        contractRepository.findOverlapCandidates(studentId, BLOCKING_STATUSES, start, end, excludeId).stream()
+                .filter(c -> !c.effectiveEndDate().isBefore(start))
+                .findFirst()
+                .ifPresent(c -> {
+                    throw BusinessException.conflict("Sinh viên đã có hợp đồng " + c.getContractCode() + " ("
+                            + c.getStartDate() + " → " + c.effectiveEndDate() + ") chồng lấn thời hạn này");
+                });
     }
 
     private String nextContractCode(LocalDate start) {
@@ -321,7 +329,13 @@ public class ContractService {
     }
 
     ContractResponse toResponse(Contract c, String roomCode) {
+        return toResponse(c, roomCode, Set.of());
+    }
+
+    ContractResponse toResponse(Contract c, String roomCode, Set<Long> studentsWithOpenContract) {
         LocalDate today = LocalDate.now(clock);
+        boolean needsFollowUp = c.getStatus() == ContractStatus.EXPIRED && roomCode != null
+                && !studentsWithOpenContract.contains(c.getStudent().getId());
         Long daysRemaining = null;
         boolean expiringSoon = false;
         if (c.getStatus() == ContractStatus.ACTIVE || c.getStatus() == ContractStatus.DRAFT) {
@@ -331,6 +345,6 @@ public class ContractService {
         Student s = c.getStudent();
         return new ContractResponse(c.getId(), c.getContractCode(), s.getId(), s.getStudentCode(), s.getFullName(), roomCode,
                 c.getStartDate(), c.getEndDate(), c.getSignedAt(), c.getMonthlyFee(), c.getStatus(),
-                c.getTerminatedAt(), c.getTerminatedReason(), daysRemaining, expiringSoon, c.getCreatedAt());
+                c.getTerminatedAt(), c.getTerminatedReason(), daysRemaining, expiringSoon, needsFollowUp, c.getCreatedAt());
     }
 }

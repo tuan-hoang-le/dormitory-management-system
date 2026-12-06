@@ -227,4 +227,52 @@ class BusinessFlowTest {
                 .andExpect(jsonPath("$.overdueAmount").value(780000))
                 .andExpect(jsonPath("$.debtors", hasSize(2)));
     }
+
+    @Test
+    void cancelledInvoiceCanBeReissued() throws Exception {
+        mvc.perform(post("/api/invoices/6/cancel").with(STAFF))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.invoice.status").value("CANCELLED"));
+        mvc.perform(json(post("/api/invoices/generate"), "{\"billingPeriod\":\"2026-11\"}").with(STAFF))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.created").value(1))
+                .andExpect(jsonPath("$.invoices[0].studentCode").value("SV003"))
+                .andExpect(jsonPath("$.invoices[0].totalAmount").value(760000));
+        mvc.perform(json(post("/api/invoices/generate"), "{\"billingPeriod\":\"2026-11\"}").with(STAFF))
+                .andExpect(jsonPath("$.created").value(0));
+    }
+
+    @Test
+    void utilityReadingsCannotBreakBilledOrLaterPeriods() throws Exception {
+        mvc.perform(json(post("/api/utility-readings"), "{\"roomId\":1,\"utilityType\":\"ELECTRICITY\",\"billingPeriod\":\"2026-10\",\"currentIndex\":1250,\"unitPrice\":2000}").with(STAFF))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("kỳ sau")));
+        mvc.perform(json(post("/api/utility-readings"), "{\"roomId\":1,\"utilityType\":\"ELECTRICITY\",\"billingPeriod\":\"2026-11\",\"currentIndex\":1350,\"unitPrice\":2000}").with(STAFF))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("đã được lập hóa đơn")));
+    }
+
+    @Test
+    void bankTransferRequiresTransactionCode() throws Exception {
+        mvc.perform(json(post("/api/invoices/6/payments"), "{\"amount\":100000,\"paymentMethod\":\"BANK_TRANSFER\"}").with(STAFF))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("mã giao dịch")));
+    }
+
+    @Test
+    void maintenanceImageMustBeHttpLink() throws Exception {
+        mvc.perform(json(post("/api/maintenance-requests"),
+                        "{\"title\":\"Hỏng đèn\",\"category\":\"ELECTRICAL\",\"description\":\"Đèn không sáng\",\"imageUrl\":\"javascript:alert(1)\"}").with(SV001))
+                .andExpect(status().isBadRequest());
+        mvc.perform(json(post("/api/maintenance-requests"),
+                        "{\"title\":\"Hỏng đèn\",\"category\":\"ELECTRICAL\",\"description\":\"Đèn không sáng\",\"imageUrl\":\"https://example.com/a.jpg\"}").with(SV001))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void invoiceSearchByContractCode() throws Exception {
+        mvc.perform(get("/api/invoices").param("q", "HD2026-0003").with(STAFF))
+                .andExpect(jsonPath("$[*].studentCode", everyItem(is("SV003"))))
+                .andExpect(jsonPath("$", hasSize(2)));
+    }
 }

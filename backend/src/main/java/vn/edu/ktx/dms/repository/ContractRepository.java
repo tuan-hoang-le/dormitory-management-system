@@ -1,6 +1,8 @@
 package vn.edu.ktx.dms.repository;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import vn.edu.ktx.dms.domain.Contract;
@@ -27,18 +29,25 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
     List<Contract> findByStudentIdWithStudent(@Param("studentId") Long studentId);
 
     @Query("""
-            select count(c) from Contract c
+            select c from Contract c
             where c.student.id = :studentId
               and c.status in :statuses
               and c.startDate <= :endDate
               and c.endDate >= :startDate
               and (:excludeId is null or c.id <> :excludeId)
             """)
-    long countOverlapping(@Param("studentId") Long studentId,
-                          @Param("statuses") Collection<ContractStatus> statuses,
-                          @Param("startDate") LocalDate startDate,
-                          @Param("endDate") LocalDate endDate,
-                          @Param("excludeId") Long excludeId);
+    List<Contract> findOverlapCandidates(@Param("studentId") Long studentId,
+                                         @Param("statuses") Collection<ContractStatus> statuses,
+                                         @Param("startDate") LocalDate startDate,
+                                         @Param("endDate") LocalDate endDate,
+                                         @Param("excludeId") Long excludeId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Contract c where c.id = :id")
+    Optional<Contract> findByIdForUpdate(@Param("id") Long id);
+
+    @Query("select distinct c.student.id from Contract c where c.status in :statuses")
+    List<Long> findStudentIdsWithStatus(@Param("statuses") Collection<ContractStatus> statuses);
 
     @Query("""
             select c from Contract c join fetch c.student

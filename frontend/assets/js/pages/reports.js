@@ -2,8 +2,17 @@
   if (!Layout.mount('reports', 'Thống kê & báo cáo')) return;
   const root = document.getElementById('content');
   const charts = {};
-  const lastMonths = n => { const d = new Date(); d.setMonth(d.getMonth() - n); return d.toISOString().slice(0, 7); };
-  const state = { tab: 'students', faculty: '', className: '', group: '', floor: '', roomType: '', roomStatus: '', from: lastMonths(5), to: UI.currentPeriod(), aFloor: '', aType: '', minFree: 1 };
+  const shiftPeriod = (p, n) => { const [y, m] = p.split('-').map(Number); const t = y * 12 + (m - 1) + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
+  const presetRange = kind => {
+    const cur = UI.currentPeriod();
+    const [y, m] = cur.split('-').map(Number);
+    if (kind === 'month') return [cur, cur];
+    if (kind === 'quarter') { const q0 = Math.floor((m - 1) / 3) * 3 + 1; return [`${y}-${String(q0).padStart(2, '0')}`, `${y}-${String(q0 + 2).padStart(2, '0')}`]; }
+    if (kind === 'year') return [`${y}-01`, `${y}-12`];
+    return [shiftPeriod(cur, -5), cur];
+  };
+  const [defFrom, defTo] = presetRange('6m');
+  const state = { tab: 'students', faculty: '', className: '', group: '', floor: '', roomType: '', roomStatus: '', from: defFrom, to: defTo, aFloor: '', aType: '', aQ: '', minFree: 1 };
   const data = {};
 
   root.innerHTML = `
@@ -110,6 +119,9 @@
       const hasData = Number(r.totalInvoiced) > 0 || Number(r.cashCollected) > 0;
       pane.innerHTML = `
         <div class="card-x mb-3 d-flex flex-wrap gap-2 align-items-center">
+          <select id="fPreset" class="form-select" style="width:auto">
+            <option value="">Khoảng tùy chọn</option><option value="month">Tháng này</option><option value="quarter">Quý này</option>
+            <option value="year">Năm nay</option><option value="6m">6 tháng gần nhất</option></select>
           <label class="small fw-semibold">Từ kỳ</label><input id="fFrom" type="month" class="form-control" style="width:auto" value="${state.from}">
           <label class="small fw-semibold">đến kỳ</label><input id="fTo" type="month" class="form-control" style="width:auto" value="${state.to}">
           <span class="small text-muted ms-2">Công nợ tính tại ngày ${UI.date(r.asOf)}</span>
@@ -149,6 +161,11 @@
       };
       pane.querySelector('#fFrom').onchange = reload;
       pane.querySelector('#fTo').onchange = reload;
+      pane.querySelector('#fPreset').onchange = e => {
+        if (!e.target.value) return;
+        [state.from, state.to] = presetRange(e.target.value);
+        renderFinance();
+      };
     } catch (e) { pane.innerHTML = fail(e.message); }
   };
 
@@ -156,9 +173,13 @@
     pane.innerHTML = spinner;
     try {
       if (!data.allRooms) data.allRooms = (await Http.get('/api/reports/rooms')).rooms;
-      const rows = data.available = await Http.get('/api/reports/available-rooms', { floor: state.aFloor, roomType: state.aType, minFree: state.minFree });
+      const fetched = await Http.get('/api/reports/available-rooms', { floor: state.aFloor, roomType: state.aType, minFree: state.minFree });
+      const kw = state.aQ.toLowerCase();
+      const rows = data.available = fetched.filter(x => !kw || x.roomCode.toLowerCase().includes(kw) || (x.roomName || '').toLowerCase().includes(kw));
       pane.innerHTML = `
         <div class="card-x mb-3 d-flex flex-wrap gap-2 align-items-center">
+          <div class="input-group" style="max-width:220px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input id="aQ" class="form-control" placeholder="Mã phòng..." value="${UI.esc(state.aQ)}"></div>
           ${select('aFloor', uniq(data.allRooms.map(x => x.floorNumber)), state.aFloor, 'Tất cả tầng')}
           ${select('aType', uniq(data.allRooms.map(x => x.roomType)), state.aType, 'Tất cả loại phòng')}
           <label class="small fw-semibold ms-2">Còn ít nhất</label><input id="aMin" type="number" min="1" class="form-control" style="width:90px" value="${state.minFree}"><span class="small">chỗ</span>
@@ -172,6 +193,7 @@
               <td>${UI.badge('room', x.status)}</td></tr>`).join('') || UI.empty(8, 'Không có phòng nào còn chỗ theo điều kiện lọc')}</tbody></table></div></div>`;
       pane.querySelector('#aFloor').onchange = e => { state.aFloor = e.target.value; renderAvailable(); };
       pane.querySelector('#aType').onchange = e => { state.aType = e.target.value; renderAvailable(); };
+      pane.querySelector('#aQ').onchange = e => { state.aQ = e.target.value.trim(); renderAvailable(); };
       pane.querySelector('#aMin').onchange = e => { state.minFree = Math.max(1, Number(e.target.value) || 1); renderAvailable(); };
     } catch (e) { pane.innerHTML = fail(e.message); }
   };

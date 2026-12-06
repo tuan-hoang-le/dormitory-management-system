@@ -6,13 +6,22 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import vn.edu.ktx.dms.domain.Invoice;
+import vn.edu.ktx.dms.domain.InvoiceStatus;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
-    boolean existsByContractIdAndBillingPeriod(Long contractId, String billingPeriod);
+    boolean existsByContractIdAndBillingPeriodAndStatusNot(Long contractId, String billingPeriod, InvoiceStatus status);
+
+    @Query("""
+            select case when count(i) > 0 then true else false end from Invoice i
+            where i.student.id in :studentIds and i.billingPeriod = :period
+              and i.status <> vn.edu.ktx.dms.domain.InvoiceStatus.CANCELLED
+            """)
+    boolean existsOpenForStudentsInPeriod(@Param("studentIds") Collection<Long> studentIds, @Param("period") String period);
 
     boolean existsByInvoiceCode(String invoiceCode);
 
@@ -23,10 +32,10 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     @Query("select i from Invoice i join fetch i.student join fetch i.contract where i.id = :id")
     Optional<Invoice> findDetailById(@Param("id") Long id);
 
-    @Query("select distinct i from Invoice i join fetch i.student left join fetch i.payments order by i.billingPeriod desc, i.invoiceCode")
+    @Query("select distinct i from Invoice i join fetch i.student join fetch i.contract left join fetch i.payments order by i.billingPeriod desc, i.invoiceCode")
     List<Invoice> findAllWithStudentAndPayments();
 
-    @Query("select distinct i from Invoice i join fetch i.student left join fetch i.payments where i.student.id = :studentId order by i.billingPeriod desc")
+    @Query("select distinct i from Invoice i join fetch i.student join fetch i.contract left join fetch i.payments where i.student.id = :studentId order by i.billingPeriod desc")
     List<Invoice> findByStudentIdWithPayments(@Param("studentId") Long studentId);
 
     @Query("select distinct i from Invoice i join fetch i.student left join fetch i.payments where i.billingPeriod = :period")

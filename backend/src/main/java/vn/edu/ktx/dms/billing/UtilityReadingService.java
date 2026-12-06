@@ -12,6 +12,7 @@ import vn.edu.ktx.dms.domain.Room;
 import vn.edu.ktx.dms.domain.UtilityReading;
 import vn.edu.ktx.dms.domain.UtilityType;
 import vn.edu.ktx.dms.repository.InvoiceRepository;
+import vn.edu.ktx.dms.repository.RoomAssignmentRepository;
 import vn.edu.ktx.dms.repository.RoomRepository;
 import vn.edu.ktx.dms.repository.UtilityReadingRepository;
 import vn.edu.ktx.dms.security.CurrentUser;
@@ -19,8 +20,11 @@ import vn.edu.ktx.dms.security.CurrentUser;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +33,7 @@ public class UtilityReadingService {
     private final UtilityReadingRepository readingRepository;
     private final RoomRepository roomRepository;
     private final InvoiceRepository invoiceRepository;
+    private final RoomAssignmentRepository assignmentRepository;
     private final CurrentUser currentUser;
     private final Clock clock;
 
@@ -54,6 +59,18 @@ public class UtilityReadingService {
         String period = BillingPeriods.format(BillingPeriods.parse(req.billingPeriod()));
         Room room = roomRepository.findById(req.roomId())
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy phòng"));
+        if (readingRepository.existsByRoomIdAndUtilityTypeAndBillingPeriodGreaterThan(room.getId(), req.utilityType(), period)) {
+            throw BusinessException.conflict("Phòng " + room.getRoomCode() + " đã có chỉ số của kỳ sau " + period
+                    + ", không thể ghi hoặc sửa chỉ số kỳ này vì sẽ làm sai chỉ số cũ của kỳ sau");
+        }
+        YearMonth ym = BillingPeriods.parse(period);
+        Set<Long> occupants = assignmentRepository.findInRoomDuring(room.getId(), ym.atDay(1), ym.atEndOfMonth()).stream()
+                .map(a -> a.getStudent().getId())
+                .collect(Collectors.toSet());
+        if (!occupants.isEmpty() && invoiceRepository.existsOpenForStudentsInPeriod(occupants, period)) {
+            throw BusinessException.conflict("Sinh viên phòng " + room.getRoomCode() + " đã được lập hóa đơn kỳ " + period
+                    + ". Hãy hủy các hóa đơn đó (khi chưa thu tiền) rồi ghi chỉ số và lập lại hóa đơn");
+        }
         BigDecimal previousIndex = readingRepository
                 .findFirstByRoomIdAndUtilityTypeAndBillingPeriodLessThanOrderByBillingPeriodDesc(room.getId(), req.utilityType(), period)
                 .map(UtilityReading::getCurrentIndex)
@@ -68,11 +85,7 @@ public class UtilityReadingService {
         UtilityReading reading = readingRepository
                 .findByRoomIdAndUtilityTypeAndBillingPeriod(room.getId(), req.utilityType(), period)
                 .orElse(null);
-        if (reading != null) {
-            if (!invoiceRepository.findByBillingPeriodWithPayments(period).isEmpty()) {
-                throw BusinessException.conflict("Kỳ " + period + " đã lập hóa đơn, không thể sửa chỉ số");
-            }
-        } else {
+        if (reading == null) {
             reading = new UtilityReading();
             reading.setRoom(room);
             reading.setUtilityType(req.utilityType());
