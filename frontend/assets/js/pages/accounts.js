@@ -1,17 +1,160 @@
 (() => {
-  if (!Layout.mount('accounts', 'Tài khoản & phân quyền')) return;
-  const roles = [{ value: 'admin', label: 'Quản trị viên' }, { value: 'staff', label: 'Nhân viên' }, { value: 'student', label: 'Sinh viên' }];
-  CRUD.mount('#content', {
-    entity: 'accounts', addLabel: 'Thêm tài khoản', canAdd: true, canEdit: true, canDelete: true,
-    columns: [
-      { key: 'username', label: 'Tên đăng nhập' }, { key: 'name', label: 'Họ tên' },
-      { key: 'role', label: 'Vai trò', render: r => `<span class="badge-s b-${r.role === 'admin' ? 'red' : r.role === 'staff' ? 'blue' : 'green'}">${ROLE_NAME[r.role]}</span>` },
-      { key: 'studentId', label: 'Sinh viên liên kết', render: r => r.studentId ? fmt.student(r.studentId) : '—' }
-    ],
-    fields: [
-      { key: 'username', label: 'Tên đăng nhập', required: true }, { key: 'password', label: 'Mật khẩu', required: true },
-      { key: 'name', label: 'Họ tên', required: true }, { key: 'role', label: 'Vai trò', type: 'select', options: roles }
-    ],
-    defaults: () => ({ role: 'student', studentId: null })
+  const user = Layout.mount('accounts', 'Tài khoản & phân quyền');
+  if (!user) return;
+  const root = document.getElementById('content');
+  if (user.role !== 'admin') {
+    root.innerHTML = '<div class="alert alert-danger">Chỉ Quản trị viên (ADMIN) mới có quyền quản lý tài khoản và phân quyền.</div>';
+    return;
+  }
+
+  const state = { q: '', role: '', status: '', rows: [] };
+  root.innerHTML = `
+    <div class="card-x">
+      <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
+        <div class="d-flex flex-wrap gap-2">
+          <div class="input-group" style="max-width:280px">
+            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input id="fQ" class="form-control" placeholder="Tên đăng nhập, họ tên...">
+          </div>
+          <select id="fRole" class="form-select" style="width:auto">${UI.options('role', '', 'Tất cả vai trò')}</select>
+          <select id="fStatus" class="form-select" style="width:auto">${UI.options('accountStatus', '', 'Tất cả trạng thái')}</select>
+        </div>
+        <button class="btn btn-primary" id="btnAdd"><i class="bi bi-plus-lg me-1"></i>Thêm tài khoản</button>
+      </div>
+      <div class="table-responsive"><table class="table table-x">
+        <thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th>Sinh viên liên kết</th><th>Đăng nhập gần nhất</th><th class="text-end">Thao tác</th></tr></thead>
+        <tbody id="tbody">${UI.loading(7)}</tbody></table></div>
+      <div class="text-muted small mt-2" id="count"></div>
+    </div>`;
+
+  const tbody = root.querySelector('#tbody');
+  const find = id => state.rows.find(x => x.id == id);
+
+  const actions = a => {
+    const b = (act, icon, title, cls = 'text-primary') =>
+      `<button class="btn btn-sm btn-light" data-act="${act}" data-id="${a.id}" title="${title}"><i class="bi ${icon} ${cls}"></i></button>`;
+    const isSelf = a.id === user.id;
+    let html = b('edit', 'bi-pencil-square', 'Chỉnh sửa');
+    if (!isSelf) {
+      html += a.status === 'ACTIVE'
+        ? b('lock', 'bi-lock', 'Khóa tài khoản', 'text-warning')
+        : b('unlock', 'bi-unlock', 'Mở khóa tài khoản', 'text-success');
+      html += b('delete', 'bi-trash', 'Xóa / khóa tài khoản', 'text-danger');
+    }
+    return html;
+  };
+
+  const render = () => {
+    tbody.innerHTML = state.rows.map(a => `<tr>
+      <td class="fw-semibold">${UI.esc(a.username)}</td>
+      <td>${UI.esc(a.fullName)}</td>
+      <td>${UI.badge('role', a.role)}</td>
+      <td>${UI.badge('accountStatus', a.status)}</td>
+      <td>${a.studentCode ? `${UI.esc(a.studentName)} <span class="text-muted small">(${UI.esc(a.studentCode)})</span>` : '<span class="text-muted">—</span>'}</td>
+      <td class="text-nowrap small text-muted">${UI.datetime(a.lastLoginAt)}</td>
+      <td class="text-end text-nowrap">${actions(a)}</td></tr>`).join('') || UI.empty(7);
+    root.querySelector('#count').textContent = `${state.rows.length} tài khoản`;
+  };
+
+  const load = async () => {
+    tbody.innerHTML = UI.loading(7);
+    try {
+      state.rows = await Http.get('/api/accounts', { q: state.q, role: state.role, status: state.status });
+      render();
+    } catch (e) {
+      tbody.innerHTML = UI.errorRow(7, e.message);
+    }
+  };
+
+  const studentSelectHtml = (students, currentId) => `
+    <select name="studentId" class="form-select">
+      <option value="">-- Không liên kết --</option>
+      ${students.map(s => `<option value="${s.id}" ${s.id == currentId ? 'selected' : ''}>${UI.esc(s.studentCode)} - ${UI.esc(s.fullName)}</option>`).join('')}
+    </select>`;
+
+  const openCreate = async () => {
+    let students = [];
+    try { students = (await Http.get('/api/students')).filter(s => !s.accountId); }
+    catch (e) { UI.toast(e.message, 'error'); return; }
+    UI.modal({
+      title: 'Thêm tài khoản mới', submitText: 'Tạo tài khoản',
+      body: `<div class="row g-3">
+        ${UI.field('Tên đăng nhập', '<input name="username" class="form-control" minlength="3" maxlength="50" required>', 6)}
+        ${UI.field('Mật khẩu', '<input name="password" type="password" class="form-control" minlength="6" maxlength="100" required>', 6)}
+        ${UI.field('Họ tên', '<input name="fullName" class="form-control" maxlength="100" required>', 6)}
+        ${UI.field('Vai trò', `<select name="role" class="form-select" required>${UI.options('role', 'STAFF')}</select>`, 6)}
+        ${UI.field('Liên kết hồ sơ sinh viên (chỉ cho vai trò STUDENT)', studentSelectHtml(students, null), 12)}
+      </div>`,
+      onSubmit: async d => {
+        await Http.post('/api/accounts', {
+          username: d.username.trim(), password: d.password, fullName: d.fullName.trim(),
+          role: d.role, studentId: d.studentId ? Number(d.studentId) : null
+        });
+        UI.toast('Đã tạo tài khoản thành công');
+        load();
+      }
+    });
+  };
+
+  const openEdit = async a => {
+    let students = [];
+    try { students = (await Http.get('/api/students')).filter(s => !s.accountId || s.accountId === a.id); }
+    catch (e) { UI.toast(e.message, 'error'); return; }
+    const isSelf = a.id === user.id;
+    UI.modal({
+      title: `Cập nhật tài khoản ${a.username}`,
+      body: `<div class="row g-3">
+        ${UI.field('Họ tên', `<input name="fullName" class="form-control" maxlength="100" value="${UI.esc(a.fullName)}" required>`, 12)}
+        ${UI.field('Vai trò', `<select name="role" class="form-select" ${isSelf ? 'disabled' : ''}>${UI.options('role', a.role)}</select>`, 6)}
+        ${UI.field('Trạng thái', `<select name="status" class="form-select" ${isSelf ? 'disabled' : ''}>${UI.options('accountStatus', a.status)}</select>`, 6)}
+        ${UI.field('Đặt lại mật khẩu mới (để trống nếu giữ nguyên)', '<input name="newPassword" type="password" class="form-control" minlength="6" maxlength="100">', 12)}
+        ${UI.field('Sinh viên liên kết (chỉ cho STUDENT)', studentSelectHtml(students, a.studentId), 12)}
+      </div>`,
+      onSubmit: async d => {
+        await Http.put(`/api/accounts/${a.id}`, {
+          fullName: d.fullName.trim(),
+          role: isSelf ? a.role : d.role,
+          status: isSelf ? a.status : d.status,
+          newPassword: d.newPassword || null,
+          studentId: d.studentId ? Number(d.studentId) : null
+        });
+        UI.toast('Đã cập nhật tài khoản');
+        load();
+      }
+    });
+  };
+
+  const toggleStatus = async (a, status) => {
+    try {
+      await Http.post(`/api/accounts/${a.id}/status`, { status });
+      UI.toast(status === 'LOCKED' ? `Đã khóa tài khoản ${a.username}` : `Đã mở khóa tài khoản ${a.username}`);
+      load();
+    } catch (e) { UI.toast(e.message, 'error'); }
+  };
+
+  const confirmDelete = a => UI.modal({
+    title: `Xóa tài khoản ${a.username}`, submitText: 'Xác nhận', submitClass: 'btn-danger',
+    body: `<p class="mb-0">Bạn chắc chắn muốn xóa tài khoản <b>${UI.esc(a.username)}</b>? Nếu tài khoản đã có dữ liệu nghiệp vụ, hệ thống sẽ chuyển sang trạng thái khóa (LOCKED).</p>`,
+    onSubmit: async () => {
+      const r = await Http.del(`/api/accounts/${a.id}`);
+      UI.toast(r.message);
+      load();
+    }
   });
+
+  tbody.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const a = find(b.dataset.id);
+    if (b.dataset.act === 'edit') openEdit(a);
+    else if (b.dataset.act === 'lock') toggleStatus(a, 'LOCKED');
+    else if (b.dataset.act === 'unlock') toggleStatus(a, 'ACTIVE');
+    else if (b.dataset.act === 'delete') confirmDelete(a);
+  });
+
+  root.querySelector('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); load(); });
+  root.querySelector('#fRole').onchange = e => { state.role = e.target.value; load(); };
+  root.querySelector('#fStatus').onchange = e => { state.status = e.target.value; load(); };
+  root.querySelector('#btnAdd').onclick = openCreate;
+  load();
 })();

@@ -49,4 +49,8 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
     @Query("select distinct i from Invoice i join fetch i.student left join fetch i.payments where i.billingPeriod between :fromPeriod and :toPeriod")
     List<Invoice> findByPeriodRangeWithPayments(@Param("fromPeriod") String fromPeriod, @Param("toPeriod") String toPeriod);
+
+    boolean existsByStudentId(Long studentId);
+
+    boolean existsByCreatedById(Long accountId);
 }

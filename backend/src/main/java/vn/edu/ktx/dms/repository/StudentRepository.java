@@ -13,6 +13,18 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
 
     Optional<Student> findByAccountId(Long accountId);
 
+    boolean existsByAccountId(Long accountId);
+
+    boolean existsByStudentCodeIgnoreCase(String studentCode);
+
+    boolean existsByStudentCodeIgnoreCaseAndIdNot(String studentCode, Long id);
+
+    @Query("select s from Student s left join fetch s.account order by s.studentCode")
+    java.util.List<Student> findAllWithAccount();
+
+    @Query("select s from Student s left join fetch s.account where s.id = :id")
+    Optional<Student> findDetailById(@Param("id") Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Student s where s.id = :id")
     Optional<Student> findByIdForUpdate(@Param("id") Long id);

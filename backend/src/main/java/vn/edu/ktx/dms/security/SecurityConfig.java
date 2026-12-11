@@ -34,6 +34,18 @@ public class SecurityConfig {
                 .securityContext(ctx -> ctx.securityContextRepository(contextRepository))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login").permitAll()
+                        .requestMatchers("/api/accounts/**").hasRole(ADMIN)
+                        .requestMatchers("/api/students/me").hasRole(STUDENT)
+                        .requestMatchers(HttpMethod.POST, "/api/students/**").hasAnyRole(STAFF, ADMIN)
+                        .requestMatchers(HttpMethod.PUT, "/api/students/**").hasAnyRole(STAFF, ADMIN)
+                        .requestMatchers(HttpMethod.DELETE, "/api/students/**").hasAnyRole(STAFF, ADMIN)
+                        .requestMatchers(HttpMethod.GET, "/api/students", "/api/students/residents").hasAnyRole(STAFF, ADMIN)
+                        .requestMatchers(HttpMethod.POST, "/api/rooms/**").hasAnyRole(STAFF, ADMIN)
+                        .requestMatchers(HttpMethod.PUT, "/api/rooms/**").hasAnyRole(STAFF, ADMIN)
+                        .requestMatchers(HttpMethod.DELETE, "/api/rooms/**").hasAnyRole(STAFF, ADMIN)
+                        .requestMatchers(HttpMethod.POST, "/api/registrations", "/api/registrations/*/cancel").hasRole(STUDENT)
+                        .requestMatchers(HttpMethod.POST, "/api/registrations/*/approve", "/api/registrations/*/reject").hasAnyRole(STAFF, ADMIN)
+                        .requestMatchers(HttpMethod.POST, "/api/assignments/**").hasAnyRole(STAFF, ADMIN)
                         .requestMatchers("/api/reports/**", "/api/utility-readings/**", "/api/fees/**",
                                 "/api/lookups/students", "/api/lookups/rooms", "/api/lookups/staff").hasAnyRole(STAFF, ADMIN)
                         .requestMatchers(HttpMethod.POST, "/api/contracts/**", "/api/invoices/**").hasAnyRole(STAFF, ADMIN)

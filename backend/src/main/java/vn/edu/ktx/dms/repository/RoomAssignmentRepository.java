@@ -49,4 +49,48 @@ public interface RoomAssignmentRepository extends JpaRepository<RoomAssignment, 
 
     @Query("select distinct a.student.id from RoomAssignment a")
     List<Long> findStudentIdsEverAssigned();
+
+    boolean existsByStudentIdAndStatus(Long studentId, AssignmentStatus status);
+
+    boolean existsByStudentId(Long studentId);
+
+    boolean existsByRoomId(Long roomId);
+
+    boolean existsByAssignedById(Long accountId);
+
+    @Query("""
+            select a from RoomAssignment a
+            join fetch a.student
+            join fetch a.room
+            left join fetch a.contract
+            left join fetch a.assignedBy
+            where a.room.id = :roomId and a.status = :status
+            order by a.student.studentCode
+            """)
+    List<RoomAssignment> findByRoomIdAndStatusWithStudent(@Param("roomId") Long roomId,
+                                                          @Param("status") AssignmentStatus status);
+
+    @Query("""
+            select a from RoomAssignment a
+            join fetch a.student
+            join fetch a.room
+            left join fetch a.contract
+            left join fetch a.assignedBy
+            order by a.createdAt desc, a.id desc
+            """)
+    List<RoomAssignment> findAllDetailed();
+
+    @Query("""
+            select a from RoomAssignment a
+            join fetch a.student
+            join fetch a.room
+            left join fetch a.contract
+            left join fetch a.assignedBy
+            where a.student.id = :studentId
+            order by a.createdAt desc, a.id desc
+            """)
+    List<RoomAssignment> findByStudentIdDetailed(@Param("studentId") Long studentId);
+
+    @Query("select a from RoomAssignment a join fetch a.room where a.registrationId in :registrationIds order by a.id desc")
+    List<RoomAssignment> findByRegistrationIdIn(@Param("registrationIds") java.util.Collection<Long> registrationIds);
 }

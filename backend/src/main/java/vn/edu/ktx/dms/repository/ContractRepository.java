@@ -62,4 +62,8 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
     List<Contract> findByStatusAndEndDateBefore(ContractStatus status, LocalDate date);
 
     List<Contract> findByStatusAndSignedAtIsNotNullAndStartDateLessThanEqual(ContractStatus status, LocalDate date);
+
+    boolean existsByStudentId(Long studentId);
+
+    boolean existsByCreatedById(Long accountId);
 }
