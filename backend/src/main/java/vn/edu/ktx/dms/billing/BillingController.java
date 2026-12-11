@@ -1,0 +1,94 @@
+package vn.edu.ktx.dms.billing;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import vn.edu.ktx.dms.billing.BillingDtos.*;
+import vn.edu.ktx.dms.domain.InvoiceStatus;
+import vn.edu.ktx.dms.domain.UtilityType;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api")
+@RequiredArgsConstructor
+public class BillingController {
+
+    private final UtilityReadingService readingService;
+    private final InvoiceService invoiceService;
+
+    @GetMapping("/utility-readings")
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public List<ReadingResponse> readings(@RequestParam String period) {
+        return readingService.list(period);
+    }
+
+    @GetMapping("/utility-readings/previous")
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public PreviousIndex previousReading(@RequestParam Long roomId, @RequestParam UtilityType type, @RequestParam String period) {
+        return readingService.previous(roomId, type, period);
+    }
+
+    @PostMapping("/utility-readings")
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public ReadingResponse recordReading(@Valid @RequestBody ReadingRequest body) {
+        return readingService.record(body);
+    }
+
+    @GetMapping("/invoices")
+    public List<InvoiceResponse> invoices(@RequestParam(required = false) InvoiceStatus status,
+                                          @RequestParam(required = false) String period,
+                                          @RequestParam(required = false) String q,
+                                          @RequestParam(defaultValue = "false") boolean overdue) {
+        return invoiceService.list(status, period, q, overdue);
+    }
+
+    @GetMapping("/invoices/{id}")
+    public InvoiceDetail invoice(@PathVariable Long id) {
+        return invoiceService.detail(id);
+    }
+
+    @PostMapping("/invoices/generate")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public GenerateResult generate(@Valid @RequestBody GenerateRequest body) {
+        return invoiceService.generate(body);
+    }
+
+    @PostMapping("/invoices/{id}/items")
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public InvoiceDetail addItem(@PathVariable Long id, @Valid @RequestBody ItemRequest body) {
+        return invoiceService.addItem(id, body);
+    }
+
+    @DeleteMapping("/invoices/{id}/items/{itemId}")
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public InvoiceDetail removeItem(@PathVariable Long id, @PathVariable Long itemId) {
+        return invoiceService.removeItem(id, itemId);
+    }
+
+    @PostMapping("/invoices/{id}/cancel")
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public InvoiceDetail cancel(@PathVariable Long id) {
+        return invoiceService.cancel(id);
+    }
+
+    @PostMapping("/invoices/{id}/payments")
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public InvoiceDetail pay(@PathVariable Long id, @Valid @RequestBody PaymentRequest body) {
+        return invoiceService.recordPayment(id, body);
+    }
+
+    @PostMapping("/fees/other")
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public OtherFeeResult otherFee(@Valid @RequestBody OtherFeeRequest body) {
+        return invoiceService.addOtherFee(body);
+    }
+
+    @GetMapping("/payments")
+    public List<PaymentResponse> payments() {
+        return invoiceService.payments();
+    }
+}

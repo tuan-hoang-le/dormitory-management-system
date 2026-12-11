@@ -30,14 +30,24 @@
   </div>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/layout.js"></script>
+  <script src="assets/js/http.js"></script>
   <script>
     document.querySelectorAll('.demo-acc').forEach(e => e.onclick = () => {
       username.value = e.dataset.u; password.value = '123456';
     });
-    loginForm.onsubmit = e => {
+    const showErr = msg => { loginErr.textContent = msg; loginErr.classList.remove('d-none'); };
+    loginForm.onsubmit = async e => {
       e.preventDefault();
-      if (Auth.login(username.value.trim(), password.value)) location.href = 'dashboard.html';
-      else loginErr.classList.remove('d-none');
+      btnLogin.disabled = true;
+      try {
+        await RemoteAuth.login(username.value.trim(), password.value);
+        location.href = 'dashboard.html';
+      } catch (ex) {
+        if (ex.offline && Auth.login(username.value.trim(), password.value)) location.href = 'dashboard.html';
+        else showErr(ex.offline ? 'Sai tên đăng nhập hoặc mật khẩu' : ex.message);
+      } finally {
+        btnLogin.disabled = false;
+      }
     };
   </script>
 </body>

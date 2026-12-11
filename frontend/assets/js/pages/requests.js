@@ -1,28 +1,197 @@
 (() => {
   const user = Layout.mount('requests', 'Sự cố & yêu cầu sửa chữa');
   if (!user) return;
-  const isStu = user.role === 'student';
-  const today = new Date().toISOString().slice(0, 10);
-  const me = isStu ? API.get('students', user.studentId) : null;
-  CRUD.mount('#content', {
-    entity: 'requests', addLabel: 'Gửi yêu cầu', canAdd: true, canEdit: !isStu, canDelete: !isStu,
-    filter: r => !isStu || r.studentId === user.studentId,
-    columns: [
-      { key: 'date', label: 'Ngày gửi' },
-      { key: 'studentId', label: 'Sinh viên', render: r => fmt.student(r.studentId) },
-      { key: 'roomId', label: 'Phòng', render: r => fmt.room(r.roomId) },
-      { key: 'title', label: 'Tiêu đề' }, { key: 'desc', label: 'Mô tả' },
-      { key: 'status', label: 'Trạng thái', render: r => fmt.badge(r.status) }
-    ],
-    fields: [
-      ...(isStu ? [] : [
-        { key: 'studentId', label: 'Sinh viên', type: 'select', number: true, options: () => API.list('students').map(s => ({ value: s.id, label: `${s.name} (${s.code})` })) },
-        { key: 'roomId', label: 'Phòng', type: 'select', number: true, options: () => API.list('rooms').map(r => ({ value: r.id, label: r.code })) },
-        { key: 'status', label: 'Trạng thái xử lý', type: 'select', options: ['Chờ tiếp nhận', 'Đang xử lý', 'Hoàn thành'] }
-      ]),
-      { key: 'title', label: 'Tiêu đề', required: true },
-      { key: 'desc', label: 'Mô tả chi tiết', type: 'textarea' }
-    ],
-    defaults: () => ({ date: today, status: 'Chờ tiếp nhận', studentId: isStu ? user.studentId : null, roomId: me ? me.roomId : null })
+  const isStaff = user.role !== 'student';
+  const isAdmin = user.role === 'admin';
+  const root = document.getElementById('content');
+  const state = { status: '', category: '', q: '', from: '', to: '', mine: false, sort: 'new', rows: [], staff: [], residence: null };
+  const PRIORITY_RANK = { HIGH: 3, MEDIUM: 2, LOW: 1 };
+
+  root.innerHTML = `
+    <div class="alert alert-info d-none" id="residence"></div>
+    <div class="card-x">
+      <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
+        <div class="d-flex flex-wrap gap-2">
+          <div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input id="fQ" class="form-control" placeholder="${isStaff ? 'Mã YC, phòng, sinh viên...' : 'Mã YC, tiêu đề...'}"></div>
+          <select id="fStatus" class="form-select" style="width:auto">${UI.options('request', '', 'Tất cả trạng thái')}</select>
+          <select id="fCat" class="form-select" style="width:auto">${UI.options('category', '', 'Tất cả loại sự cố')}</select>
+          <input id="fFrom" type="date" class="form-control" style="width:auto" title="Gửi từ ngày">
+          <input id="fTo" type="date" class="form-control" style="width:auto" title="Đến ngày">
+          <select id="fSort" class="form-select" style="width:auto"><option value="new">Mới nhất</option><option value="old">Cũ nhất</option><option value="priority">Ưu tiên cao trước</option></select>
+          ${isStaff ? '<div class="form-check align-self-center ms-1"><input class="form-check-input" type="checkbox" id="fMine"><label class="form-check-label" for="fMine">Việc của tôi</label></div>' : ''}
+        </div>
+        ${isStaff ? '' : '<button class="btn btn-primary" id="btnAdd"><i class="bi bi-plus-lg me-1"></i>Gửi yêu cầu</button>'}
+      </div>
+      <div class="table-responsive"><table class="table table-x">
+        <thead><tr><th>Mã YC</th><th>Ngày gửi</th>${isStaff ? '<th>Sinh viên</th>' : ''}<th>Phòng</th><th>Tiêu đề</th><th>Loại</th><th>Ưu tiên</th><th>Phụ trách</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
+        <tbody id="tbody"></tbody></table></div>
+      <div class="text-muted small mt-2" id="count"></div>
+    </div>`;
+
+  const $ = s => root.querySelector(s);
+  const cols = isStaff ? 10 : 9;
+  const canWork = r => r.status === 'IN_PROGRESS' && (isAdmin || r.assignedToId === user.id);
+
+  const actions = r => {
+    const b = (act, icon, title, cls = 'text-primary') => `<button class="btn btn-sm btn-light" data-act="${act}" data-id="${r.id}" title="${title}"><i class="bi ${icon} ${cls}"></i></button>`;
+    let html = b('view', 'bi-eye', 'Chi tiết & lịch sử');
+    if (!isStaff) return html + (r.status === 'PENDING' ? b('cancel', 'bi-x-circle', 'Hủy yêu cầu', 'text-danger') : '');
+    if (r.status === 'PENDING') html += b('accept', 'bi-check2-circle', 'Tiếp nhận & phân công', 'text-success') + b('reject', 'bi-slash-circle', 'Từ chối', 'text-danger');
+    if (canWork(r)) html += b('progress', 'bi-journal-plus', 'Cập nhật tiến độ') + b('resolve', 'bi-patch-check', 'Hoàn tất', 'text-success') + b('reassign', 'bi-person-gear', 'Đổi người phụ trách');
+    return html;
+  };
+
+  const sorted = rows => {
+    const copy = [...rows];
+    if (state.sort === 'old') copy.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    else if (state.sort === 'priority') copy.sort((a, b) => (PRIORITY_RANK[b.priority] || 0) - (PRIORITY_RANK[a.priority] || 0) || b.createdAt.localeCompare(a.createdAt));
+    else copy.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return copy;
+  };
+
+  const render = () => {
+    const rows = sorted(state.rows);
+    $('#tbody').innerHTML = rows.map(r => `<tr>
+        <td class="fw-semibold text-nowrap">${UI.esc(r.requestCode)}</td>
+        <td class="text-nowrap">${UI.datetime(r.createdAt)}</td>
+        ${isStaff ? `<td>${UI.esc(r.studentName)}<div class="small text-muted">${UI.esc(r.studentCode)}</div></td>` : ''}
+        <td>${UI.esc(r.roomCode)}</td>
+        <td>${UI.esc(r.title)}</td>
+        <td>${UI.badge('category', r.category)}</td>
+        <td>${UI.badge('priority', r.priority)}</td>
+        <td class="small">${UI.esc(r.assignedToName || '—')}</td>
+        <td>${UI.badge('request', r.status)}</td>
+        <td class="text-end text-nowrap">${actions(r)}</td></tr>`).join('') || UI.empty(cols);
+    $('#count').textContent = `${rows.length} yêu cầu`;
+  };
+
+  const load = async () => {
+    $('#tbody').innerHTML = UI.loading(cols);
+    try {
+      state.rows = await Http.get('/api/maintenance-requests', { status: state.status, category: state.category, q: state.q, from: state.from, to: state.to, mine: state.mine });
+      render();
+    } catch (e) {
+      $('#tbody').innerHTML = UI.errorRow(cols, e.message);
+    }
+  };
+
+  const staffOptions = selected => state.staff.map(s => `<option value="${s.id}" ${s.id === selected ? 'selected' : ''}>${UI.esc(s.fullName)}${s.role === 'ADMIN' ? ' (QTV)' : ''}</option>`).join('');
+
+  const openCreate = () => {
+    const res = state.residence;
+    if (!res || !res.roomId) { UI.toast('Bạn chưa có phòng đang cư trú nên chưa thể gửi yêu cầu', 'error'); return; }
+    UI.modal({
+      title: 'Gửi yêu cầu sửa chữa', submitText: 'Gửi yêu cầu', size: 'modal-lg',
+      body: `<div class="row g-3">
+        <div class="col-12 small text-muted">Sinh viên <b>${UI.esc(res.fullName)}</b> (${UI.esc(res.studentCode)}) · Phòng <b>${UI.esc(res.roomCode)}</b></div>
+        ${UI.field('Loại sự cố', `<select name="category" class="form-select" required>${UI.options('category', 'ELECTRICAL')}</select>`, 4)}
+        ${UI.field('Tiêu đề', '<input name="title" class="form-control" maxlength="200" required>', 8)}
+        ${UI.field('Mô tả sự cố', '<textarea name="description" class="form-control" rows="4" maxlength="2000" required></textarea>')}
+        ${UI.field('Link ảnh minh họa (nếu có)', '<input name="imageUrl" type="url" pattern="https?://.+" class="form-control" maxlength="500" placeholder="https://...">')}
+      </div>`,
+      onSubmit: async d => {
+        const r = await Http.post('/api/maintenance-requests', { ...d, imageUrl: d.imageUrl || null });
+        UI.toast(`Đã gửi yêu cầu ${r.requestCode}`);
+        load();
+      }
+    });
+  };
+
+  const simple = (r, { title, submitText, submitClass, body, url, map, done }) => UI.modal({
+    title: `${title} ${r.requestCode}`, submitText, submitClass,
+    body: `<div class="row g-3"><div class="col-12 small text-muted">${UI.esc(r.title)} · Phòng ${UI.esc(r.roomCode)} · ${UI.esc(r.studentName)}</div>${body}</div>`,
+    onSubmit: async d => { await Http.post(`/api/maintenance-requests/${r.id}/${url}`, map ? map(d) : d); UI.toast(done); load(); }
   });
+
+  const openAccept = r => simple(r, {
+    title: 'Tiếp nhận', submitText: 'Tiếp nhận', submitClass: 'btn-success', url: 'accept', done: 'Đã tiếp nhận và phân công',
+    body: UI.field('Mức độ ưu tiên', `<select name="priority" class="form-select">${UI.options('priority', 'MEDIUM')}</select>`, 6)
+      + UI.field('Nhân viên phụ trách', `<select name="assignedTo" class="form-select">${staffOptions(user.id)}</select>`, 6)
+      + UI.field('Ghi chú', '<input name="note" class="form-control" maxlength="2000">'),
+    map: d => ({ priority: d.priority, assignedTo: Number(d.assignedTo), note: d.note || null })
+  });
+  const openReject = r => simple(r, {
+    title: 'Từ chối', submitText: 'Từ chối', submitClass: 'btn-danger', url: 'reject', done: 'Đã từ chối yêu cầu',
+    body: UI.field('Lý do từ chối', '<textarea name="reason" class="form-control" rows="3" maxlength="500" required></textarea>')
+  });
+  const openProgress = r => simple(r, {
+    title: 'Cập nhật tiến độ', submitText: 'Lưu tiến độ', url: 'progress', done: 'Đã cập nhật tiến độ',
+    body: UI.field('Công việc đã thực hiện / kết quả kiểm tra', '<textarea name="note" class="form-control" rows="3" maxlength="2000" required></textarea>')
+  });
+  const openResolve = r => simple(r, {
+    title: 'Hoàn tất', submitText: 'Đánh dấu đã giải quyết', submitClass: 'btn-success', url: 'resolve', done: 'Yêu cầu đã được giải quyết',
+    body: UI.field('Kết quả xử lý', '<textarea name="resolutionNote" class="form-control" rows="3" maxlength="2000" required></textarea>')
+      + '<div class="col-12 small text-muted">Nếu sự cố khiến phòng không thể sử dụng, hãy chuyển phòng sang bảo trì ở chức năng Quản lý phòng.</div>'
+  });
+  const openReassign = r => simple(r, {
+    title: 'Đổi người phụ trách', submitText: 'Lưu', url: 'reassign', done: 'Đã đổi người phụ trách',
+    body: UI.field('Nhân viên phụ trách mới', `<select name="assignedTo" class="form-select">${staffOptions(r.assignedToId)}</select>`, 6)
+      + UI.field('Ghi chú', '<input name="note" class="form-control" maxlength="2000">', 6),
+    map: d => ({ assignedTo: Number(d.assignedTo), note: d.note || null })
+  });
+  const openCancel = r => UI.modal({
+    title: `Hủy yêu cầu ${r.requestCode}`, submitText: 'Hủy yêu cầu', submitClass: 'btn-danger',
+    body: '<p class="mb-0">Chỉ hủy được khi nhân viên chưa tiếp nhận. Bạn chắc chắn muốn hủy?</p>',
+    onSubmit: async () => { await Http.post(`/api/maintenance-requests/${r.id}/cancel`); UI.toast('Đã hủy yêu cầu'); load(); }
+  });
+
+  const openDetail = async r => {
+    const m = UI.modal({ title: `Yêu cầu ${r.requestCode}`, size: 'modal-lg', body: '<div class="text-center py-4"><span class="spinner-border"></span></div>' });
+    try {
+      const d = await Http.get(`/api/maintenance-requests/${r.id}`);
+      const x = d.request;
+      m.setBody(`
+        <div class="row g-3 mb-3">
+          <div class="col-md-8"><div class="small text-muted">Tiêu đề</div><div class="fw-semibold">${UI.esc(x.title)}</div></div>
+          <div class="col-md-4"><div class="small text-muted">Trạng thái</div>${UI.badge('request', x.status)}</div>
+          <div class="col-md-4"><div class="small text-muted">Sinh viên</div>${UI.esc(x.studentName)} (${UI.esc(x.studentCode)})</div>
+          <div class="col-md-2"><div class="small text-muted">Phòng</div>${UI.esc(x.roomCode)}</div>
+          <div class="col-md-2"><div class="small text-muted">Loại</div>${UI.badge('category', x.category)}</div>
+          <div class="col-md-2"><div class="small text-muted">Ưu tiên</div>${UI.badge('priority', x.priority)}</div>
+          <div class="col-md-2"><div class="small text-muted">Phụ trách</div>${UI.esc(x.assignedToName || '—')}</div>
+          <div class="col-12"><div class="small text-muted">Mô tả</div><div style="white-space:pre-wrap">${UI.esc(x.description)}</div></div>
+          ${x.imageUrl && /^https?:\/\//i.test(x.imageUrl) ? `<div class="col-12"><a href="${UI.esc(x.imageUrl)}" target="_blank" rel="noopener noreferrer"><i class="bi bi-image me-1"></i>Xem ảnh minh họa</a></div>` : ''}
+          ${x.resolutionNote ? `<div class="col-12"><div class="alert alert-success py-2 mb-0"><b>Kết quả (${UI.datetime(x.resolvedAt)}):</b> ${UI.esc(x.resolutionNote)}</div></div>` : ''}
+          ${x.rejectionReason ? `<div class="col-12"><div class="alert alert-danger py-2 mb-0"><b>Lý do từ chối:</b> ${UI.esc(x.rejectionReason)}</div></div>` : ''}
+        </div>
+        <h6 class="fw-bold">Lịch sử xử lý</h6>
+        <table class="table table-x table-sm"><thead><tr><th>Thời điểm</th><th>Người cập nhật</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead>
+          <tbody>${d.history.map(h => `<tr><td class="text-nowrap">${UI.datetime(h.createdAt)}</td><td>${UI.esc(h.updatedBy)}</td>
+            <td class="text-nowrap">${h.oldStatus && h.oldStatus !== h.newStatus ? UI.badge('request', h.oldStatus) + ' → ' : ''}${UI.badge('request', h.newStatus)}</td>
+            <td class="small">${UI.esc(h.note || '')}</td></tr>`).join('')}</tbody></table>`);
+    } catch (e) {
+      m.error(e.message);
+    }
+  };
+
+  const handlers = { view: openDetail, accept: openAccept, reject: openReject, progress: openProgress, resolve: openResolve, reassign: openReassign, cancel: openCancel };
+  $('#tbody').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (b) handlers[b.dataset.act](state.rows.find(r => r.id == b.dataset.id));
+  });
+  $('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); load(); });
+  $('#fStatus').onchange = e => { state.status = e.target.value; load(); };
+  $('#fCat').onchange = e => { state.category = e.target.value; load(); };
+  $('#fFrom').onchange = e => { state.from = e.target.value; load(); };
+  $('#fTo').onchange = e => { state.to = e.target.value; load(); };
+  $('#fSort').onchange = e => { state.sort = e.target.value; render(); };
+  if ($('#fMine')) $('#fMine').onchange = e => { state.mine = e.target.checked; load(); };
+  if ($('#btnAdd')) $('#btnAdd').onclick = openCreate;
+
+  (async () => {
+    try {
+      if (isStaff) state.staff = await Http.get('/api/lookups/staff');
+      else {
+        state.residence = await Http.get('/api/lookups/my-residence');
+        const box = $('#residence');
+        box.classList.remove('d-none');
+        box.innerHTML = state.residence.roomId
+          ? `<i class="bi bi-house-door me-2"></i>Bạn đang cư trú tại phòng <b>${UI.esc(state.residence.roomCode)}</b> từ ${UI.date(state.residence.since)}. Yêu cầu sửa chữa sẽ được gửi cho phòng này.`
+          : '<i class="bi bi-info-circle me-2"></i>Bạn chưa có phòng đang cư trú nên chưa thể gửi yêu cầu sửa chữa.';
+        if (!state.residence.roomId) $('#btnAdd').disabled = true;
+      }
+    } catch (e) { UI.toast(e.message, 'error'); }
+    load();
+  })();
 })();
