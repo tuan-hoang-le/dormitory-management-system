@@ -7,13 +7,16 @@
   const canCancel = can('contracts.cancel') || can('contracts.propose');
   const proposeOnly = !can('contracts.terminate') && can('contracts.propose');
   const root = document.getElementById('content');
-  const state = { q: '', status: '', expiring: false, rows: [] };
+  const state = { q: '', status: '', expiring: false, rows: [], requests: [] };
   let focusId = DeepLink.take('id');
+  let focusRequest = DeepLink.take('request');
+  const REQ_TYPE = { EXTEND: 'Gia hạn', TERMINATE: 'Chấm dứt / hủy' };
+  const REQ_STATUS = { PENDING: ['Chờ nhân viên xử lý', 'warning'], FORWARDED: ['Chờ quản trị viên duyệt', 'info'], APPROVED: ['Đã chấp nhận', 'success'], REJECTED: ['Từ chối', 'danger'], WITHDRAWN: ['Đã rút', 'secondary'] };
 
   root.innerHTML = `
     <div class="alert alert-warning d-none" id="expAlert"></div>
     <div class="card-x">
-      <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
+      ${isStaff ? `<div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
         <div class="d-flex flex-wrap gap-2">
           <div class="input-group" style="max-width:300px">
             <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
@@ -24,12 +27,18 @@
             <input class="form-check-input" type="checkbox" id="fExp"><label class="form-check-label" for="fExp">Sắp hết hạn (≤ 30 ngày)</label>
           </div>
         </div>
-        ${isStaff ? '<button class="btn btn-primary" id="btnAdd"><i class="bi bi-plus-lg me-1"></i>Tạo hợp đồng</button>' : ''}
-      </div>
+        <button class="btn btn-primary" id="btnAdd"><i class="bi bi-plus-lg me-1"></i>Tạo hợp đồng</button>
+      </div>` : '<div class="small text-muted mb-3"><i class="bi bi-info-circle me-1"></i>Cần ở tiếp hoặc muốn trả phòng sớm? Bấm <b>Xin gia hạn</b> hoặc <b>Xin chấm dứt</b> ở hợp đồng; nhân viên phụ trách tòa sẽ xử lý, chấm dứt hợp đồng cần quản trị viên duyệt.</div>'}
       <div class="table-responsive"><table class="table table-x">
-        <thead><tr><th>Mã HĐ</th><th>Sinh viên</th><th>Phòng</th><th>Thời hạn</th><th class="text-end">Tiền phòng/tháng</th><th>Còn lại</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
+        <thead><tr><th>Mã HĐ</th>${isStaff ? '<th>Sinh viên</th>' : ''}<th>Phòng</th><th>Thời hạn</th><th class="text-end">Tiền phòng/tháng</th><th>Còn lại</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
         <tbody id="tbody">${UI.loading(8)}</tbody></table></div>
       <div class="text-muted small mt-2" id="count"></div>
+    </div>
+    <div class="card-x mt-3">
+      <h6 class="fw-bold mb-3"><i class="bi bi-arrow-repeat me-1"></i>${isStaff ? 'Yêu cầu gia hạn / chấm dứt từ sinh viên' : 'Yêu cầu của tôi'}</h6>
+      <div class="table-responsive"><table class="table table-x align-middle">
+        <thead><tr><th>Ngày gửi</th><th>Hợp đồng</th>${isStaff ? '<th>Sinh viên</th>' : ''}<th>Loại</th><th>Ngày mong muốn</th><th>Lý do</th><th>Trạng thái</th><th>Xử lý</th><th class="text-end">Thao tác</th></tr></thead>
+        <tbody id="reqBody"></tbody></table></div>
     </div>`;
 
   const tbody = root.querySelector('#tbody');
@@ -44,7 +53,13 @@
   const actions = c => {
     const b = (act, icon, title, cls = 'text-primary') => `<button class="btn btn-sm btn-light" data-act="${act}" data-id="${c.id}" title="${title}"><i class="bi ${icon} ${cls}"></i></button>`;
     let html = b('view', 'bi-eye', 'Chi tiết');
-    if (!isStaff) return html;
+    if (!isStaff) {
+      const open = state.requests.some(r => r.contractId === c.id && (r.status === 'PENDING' || r.status === 'FORWARDED'));
+      if (open) return html + '<span class="small text-muted ms-1">Đang chờ xử lý yêu cầu</span>';
+      if (c.status === 'ACTIVE') html += `<button class="btn btn-sm btn-outline-success ms-1" data-act="reqExtend" data-id="${c.id}"><i class="bi bi-calendar-plus me-1"></i>Xin gia hạn</button>`;
+      if (c.status === 'ACTIVE' || c.status === 'DRAFT') html += `<button class="btn btn-sm btn-outline-danger ms-1" data-act="reqTerminate" data-id="${c.id}"><i class="bi bi-x-octagon me-1"></i>${c.status === 'DRAFT' ? 'Xin hủy' : 'Xin chấm dứt'}</button>`;
+      return html;
+    }
     if (c.status === 'DRAFT' || (c.status === 'ACTIVE' && can('contracts.editActiveFee'))) html += b('edit', 'bi-pencil-square', 'Chỉnh sửa');
     if (c.status === 'DRAFT' && !c.signedAt) html += b('sign', 'bi-pen', 'Xác nhận ký', 'text-success');
     if (c.status === 'ACTIVE') html += b('extend', 'bi-calendar-plus', 'Gia hạn', 'text-success');
@@ -57,21 +72,25 @@
     const rows = state.rows;
     tbody.innerHTML = rows.map(c => `<tr>
         <td class="fw-semibold">${UI.esc(c.contractCode)}</td>
-        <td>${UI.esc(c.studentName)}<div class="small text-muted">${UI.esc(c.studentCode)}</div></td>
+        ${isStaff ? `<td>${UI.esc(c.studentName)}<div class="small text-muted">${UI.esc(c.studentCode)}</div></td>` : ''}
         <td>${UI.esc(c.roomCode || '—')}</td>
         <td class="text-nowrap">${UI.date(c.startDate)} → ${UI.date(c.endDate)}</td>
         <td class="text-end">${UI.money(c.monthlyFee)}</td>
         <td>${remaining(c)}</td>
         <td>${UI.badge('contract', c.status)}${c.status === 'DRAFT' && c.signedAt ? '<div class="small text-muted">Đã ký, chờ hiệu lực</div>' : ''}${c.needsFollowUp ? '<div class="small text-danger">Vẫn đang ở phòng, cần lập HĐ mới hoặc trả phòng</div>' : ''}</td>
-        <td class="text-end text-nowrap">${actions(c)}</td></tr>`).join('') || UI.empty(8);
+        <td class="text-end text-nowrap">${actions(c)}</td></tr>`).join('') || UI.empty(isStaff ? 8 : 7);
     root.querySelector('#count').textContent = `${rows.length} hợp đồng`;
   };
 
   const load = async () => {
     tbody.innerHTML = UI.loading(8);
     try {
-      state.rows = await Http.get('/api/contracts', { q: state.q, status: state.status, expiring: state.expiring });
+      [state.rows, state.requests] = await Promise.all([
+        Http.get('/api/contracts', { q: state.q, status: state.status, expiring: state.expiring }),
+        Http.get('/api/contract-requests')
+      ]);
       render();
+      renderRequests();
       if (focusId) { const id = focusId; focusId = null; openDetail(find(id) || { id, contractCode: '' }); }
       if (isStaff && !state.expiring && !state.status && !state.q) {
         const exp = state.rows.filter(c => c.expiringSoon);
@@ -90,6 +109,94 @@
   };
 
   const find = id => state.rows.find(c => c.id == id);
+
+  const reqBody = root.querySelector('#reqBody');
+  const reqCols = isStaff ? 9 : 8;
+  const renderRequests = () => {
+    reqBody.innerHTML = state.requests.map(r => {
+      const [label, cls] = REQ_STATUS[r.status];
+      let acts = '';
+      if (r.status === 'PENDING' && isStaff) acts = `<button class="btn btn-sm btn-success" data-req="approve" data-id="${r.id}"><i class="bi bi-check-lg"></i> ${r.type === 'TERMINATE' && !can('contracts.terminate') ? 'Chấp nhận & gửi QTV' : 'Chấp nhận'}</button>
+        <button class="btn btn-sm btn-outline-danger ms-1" data-req="reject" data-id="${r.id}">Từ chối</button>`;
+      else if (r.status === 'PENDING') acts = `<button class="btn btn-sm btn-light" data-req="withdraw" data-id="${r.id}"><i class="bi bi-arrow-counterclockwise text-danger"></i> Rút</button>`;
+      else if (r.status === 'FORWARDED' && can('approvals.review')) acts = `<a class="btn btn-sm btn-outline-primary" href="approvals.html?id=${r.approvalId}">Duyệt đề xuất</a>`;
+      return `<tr data-row-id="${r.id}">
+        <td class="small text-nowrap">${UI.datetime(r.createdAt)}</td>
+        <td class="fw-semibold">${UI.esc(r.contractCode)}<div class="small text-muted">Hết hạn ${UI.date(r.contractEndDate)}</div></td>
+        ${isStaff ? `<td>${UI.esc(r.studentName)}<div class="small text-muted">${UI.esc(r.studentCode)}</div></td>` : ''}
+        <td>${REQ_TYPE[r.type]}</td>
+        <td class="text-nowrap">${r.requestedDate ? UI.date(r.requestedDate) : '—'}</td>
+        <td class="small">${UI.esc(r.reason)}</td>
+        <td><span class="badge text-bg-${cls}">${label}</span></td>
+        <td class="small">${r.handledByName ? UI.esc(r.handledByName) + ' · ' + UI.datetime(r.handledAt) : '—'}${r.handleNote ? `<div class="text-muted">${UI.esc(r.handleNote)}</div>` : ''}</td>
+        <td class="text-end text-nowrap">${acts}</td></tr>`;
+    }).join('') || UI.empty(reqCols, 'Chưa có yêu cầu nào');
+    if (focusRequest) { DeepLink.highlight(reqBody, focusRequest); focusRequest = null; }
+  };
+
+  const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+  const openRequestExtend = c => UI.modal({
+    title: `Xin gia hạn hợp đồng ${c.contractCode}`, submitText: 'Gửi yêu cầu', submitClass: 'btn-success',
+    body: `<div class="row g-3">
+      <div class="col-12 small text-muted">Hợp đồng hiện hết hạn ngày <b>${UI.date(c.endDate)}</b>.</div>
+      ${UI.field('Gia hạn đến ngày', `<input name="requestedDate" type="date" class="form-control" min="${nextDay(c.endDate)}" required>`, 6)}
+      ${UI.field('Lý do', '<textarea name="reason" class="form-control" rows="2" maxlength="1000" required></textarea>')}
+    </div>`,
+    onSubmit: async d => {
+      await Http.post(`/api/contract-requests/contract/${c.id}`, { type: 'EXTEND', requestedDate: d.requestedDate, reason: d.reason });
+      UI.toast('Đã gửi yêu cầu gia hạn');
+      load();
+    }
+  });
+
+  const openRequestTerminate = c => UI.modal({
+    title: `${c.status === 'DRAFT' ? 'Xin hủy' : 'Xin chấm dứt'} hợp đồng ${c.contractCode}`, submitText: 'Gửi yêu cầu', submitClass: 'btn-danger',
+    body: `<div class="row g-3">
+      ${c.status === 'DRAFT' ? '' : UI.field('Ngày muốn trả phòng', `<input name="requestedDate" type="date" class="form-control" min="${c.startDate}" max="${c.endDate}">`, 6)}
+      ${UI.field('Lý do', '<textarea name="reason" class="form-control" rows="2" maxlength="1000" required></textarea>')}
+      <div class="col-12 small text-muted">Bạn cần thanh toán hết công nợ trước khi hợp đồng được chấm dứt. Yêu cầu do nhân viên xác nhận và quản trị viên duyệt.</div>
+    </div>`,
+    onSubmit: async d => {
+      await Http.post(`/api/contract-requests/contract/${c.id}`, { type: 'TERMINATE', requestedDate: d.requestedDate || null, reason: d.reason });
+      UI.toast('Đã gửi yêu cầu');
+      load();
+    }
+  });
+
+  const handleRequest = (r, kind) => {
+    const extend = r.type === 'EXTEND';
+    const draft = r.contractStatus === 'DRAFT';
+    const dateField = kind !== 'approve' || (!extend && draft) ? ''
+      : extend ? UI.field('Gia hạn đến ngày', `<input name="date" type="date" class="form-control" value="${r.requestedDate || ''}" min="${nextDay(r.contractEndDate)}" required>`, 6)
+        : UI.field('Ngày kết thúc thực tế', `<input name="date" type="date" class="form-control" value="${r.requestedDate && r.requestedDate < today() ? r.requestedDate : today()}" max="${today()}" required>`, 6, 'Không được ở tương lai');
+    const forward = kind === 'approve' && !extend && !can('contracts.terminate');
+    UI.modal({
+      title: kind === 'approve' ? `Chấp nhận yêu cầu ${REQ_TYPE[r.type].toLowerCase()} – ${r.contractCode}` : `Từ chối yêu cầu – ${r.contractCode}`,
+      submitText: kind === 'approve' ? (forward ? 'Chấp nhận & gửi quản trị viên' : 'Chấp nhận') : 'Từ chối',
+      submitClass: kind === 'approve' ? 'btn-success' : 'btn-danger',
+      body: `<div class="row g-3">
+        <div class="col-12 small">${UI.esc(r.studentName)} (${UI.esc(r.studentCode)}): <i>${UI.esc(r.reason)}</i></div>
+        ${dateField}
+        ${UI.field(kind === 'approve' ? 'Ghi chú (không bắt buộc)' : 'Lý do từ chối', `<textarea name="note" class="form-control" rows="2" ${kind === 'reject' ? 'required' : ''}></textarea>`)}
+        ${forward ? '<div class="col-12 small text-muted">Chấm dứt / hủy hợp đồng là thao tác khó đảo ngược: hệ thống tạo đề xuất để quản trị viên duyệt, sinh viên được báo ở từng bước.</div>' : ''}
+      </div>`,
+      onSubmit: async d => {
+        await Http.post(`/api/contract-requests/${r.id}/${kind}`, { date: d.date || null, note: d.note || null });
+        UI.toast(kind === 'reject' ? 'Đã từ chối yêu cầu' : forward ? 'Đã chuyển quản trị viên duyệt' : 'Đã xử lý yêu cầu');
+        load();
+      }
+    });
+  };
+
+  reqBody.addEventListener('click', async e => {
+    const b = e.target.closest('[data-req]');
+    if (!b) return;
+    const r = state.requests.find(x => x.id == b.dataset.id);
+    if (b.dataset.req === 'withdraw') {
+      try { await Http.post(`/api/contract-requests/${r.id}/withdraw`); UI.toast('Đã rút yêu cầu'); load(); } catch (ex) { UI.toast(ex.message, 'error'); }
+    } else handleRequest(r, b.dataset.req);
+  });
 
   const openCreate = async () => {
     let students = [];
@@ -224,14 +331,16 @@
     }
   };
 
-  const handlers = { view: openDetail, edit: openEdit, sign: openSign, extend: openExtend, terminate: openTerminate, cancel: openCancel };
+  const handlers = { view: openDetail, edit: openEdit, sign: openSign, extend: openExtend, terminate: openTerminate, cancel: openCancel, reqExtend: openRequestExtend, reqTerminate: openRequestTerminate };
   tbody.addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
     if (b) handlers[b.dataset.act](find(b.dataset.id));
   });
-  root.querySelector('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); load(); });
-  root.querySelector('#fStatus').onchange = e => { state.status = e.target.value; load(); };
-  root.querySelector('#fExp').onchange = e => { state.expiring = e.target.checked; load(); };
+  if (isStaff) {
+    root.querySelector('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); load(); });
+    root.querySelector('#fStatus').onchange = e => { state.status = e.target.value; load(); };
+    root.querySelector('#fExp').onchange = e => { state.expiring = e.target.checked; load(); };
+  }
   const add = root.querySelector('#btnAdd');
   if (add) add.onclick = openCreate;
   load();

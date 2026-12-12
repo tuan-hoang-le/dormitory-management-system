@@ -74,7 +74,7 @@ public final class BillingDtos {
     public record InvoiceResponse(Long id, String invoiceCode, Long studentId, String studentCode, String studentName,
                                   String billingPeriod, BigDecimal totalAmount, BigDecimal paidAmount,
                                   BigDecimal remainingAmount, LocalDate dueDate, InvoiceStatus status,
-                                  boolean overdue, LocalDateTime createdAt) {
+                                  boolean overdue, LocalDateTime createdAt, LocalDateTime transferClaimedAt) {
     }
 
     public record ItemResponse(Long id, FeeType feeType, String description, BigDecimal quantity,

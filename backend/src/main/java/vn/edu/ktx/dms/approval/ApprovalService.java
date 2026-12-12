@@ -38,6 +38,7 @@ public class ApprovalService {
     private final InvoiceService invoiceService;
     private final CurrentUser currentUser;
     private final vn.edu.ktx.dms.notification.NotificationService notifications;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final StaffScope staffScope;
     private final Clock clock;
 
@@ -127,6 +128,8 @@ public class ApprovalService {
         if (!a.getRequestedBy().getId().equals(currentUser.get().accountId())) {
             throw BusinessException.forbidden("Bạn chỉ được rút đề xuất do chính mình gửi");
         }
+        // Yêu cầu của sinh viên đã chuyển thành đề xuất này quay lại trạng thái chờ nhân viên xử lý
+        jdbc.update("UPDATE contract_requests SET status = 'PENDING', approval_id = NULL, handled_by = NULL, handled_at = NULL WHERE approval_id = ?", a.getId());
         approvalRepository.delete(a);
     }
 
@@ -140,7 +143,24 @@ public class ApprovalService {
                 (ok ? "Đề xuất đã được duyệt: " : "Đề xuất bị từ chối: ") + actionLabel(a.getActionType()).toLowerCase(),
                 a.getTargetLabel() + (a.getReviewNote() == null ? "" : ". Ghi chú: " + a.getReviewNote()),
                 "approvals.html?id=" + a.getId());
+        syncStudentRequest(a, ok);
         return toResponse(a);
+    }
+
+    /** Đề xuất sinh ra từ yêu cầu của sinh viên: cập nhật yêu cầu đó và báo cho sinh viên. */
+    private void syncStudentRequest(ApprovalRequest a, boolean approved) {
+        var rows = jdbc.queryForList("SELECT q.request_id, c.contract_id, c.contract_code, c.student_id FROM contract_requests q"
+                + " JOIN contracts c ON c.contract_id = q.contract_id WHERE q.approval_id = ? AND q.status = 'FORWARDED'", a.getId());
+        for (var row : rows) {
+            jdbc.update("UPDATE contract_requests SET status = ?, handle_note = COALESCE(?, handle_note), handled_at = ? WHERE request_id = ?",
+                    approved ? "APPROVED" : "REJECTED", a.getReviewNote(), java.sql.Timestamp.valueOf(a.getReviewedAt()), row.get("request_id"));
+            String code = (String) row.get("contract_code");
+            notifications.toStudent(((Number) row.get("student_id")).longValue(),
+                    approved ? "CONTRACT_REQUEST_APPROVED" : "CONTRACT_REQUEST_REJECTED",
+                    approved ? "Quản trị viên đã duyệt yêu cầu của bạn" : "Quản trị viên từ chối yêu cầu của bạn",
+                    "Hợp đồng " + code + (approved ? " đã được xử lý theo yêu cầu" : "") + (a.getReviewNote() == null ? "" : ". Ghi chú: " + a.getReviewNote()),
+                    "contracts.html?id=" + row.get("contract_id"));
+        }
     }
 
     private ApprovalRequest lockPending(Long id) {

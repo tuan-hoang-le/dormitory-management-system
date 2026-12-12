@@ -52,6 +52,10 @@ public class Invoice {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    /** Thời điểm sinh viên báo đã chuyển khoản qua VietQR, chờ nhân viên xác nhận. */
+    @Column(name = "transfer_claimed_at")
+    private LocalDateTime transferClaimedAt;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 

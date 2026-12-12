@@ -12,11 +12,11 @@ const Auth = {
 const MENU = [
   { id: 'dashboard', label: 'Tổng quan', icon: 'bi-grid-1x2-fill', href: 'dashboard.html', perm: 'dashboard.view' },
   { id: 'students', label: 'Sinh viên', icon: 'bi-people-fill', href: 'students.html', perm: 'students.view' },
-  { id: 'rooms', label: 'Phòng ở', icon: 'bi-door-open-fill', href: 'rooms.html', perm: 'rooms.view' },
-  { id: 'registrations', label: 'Đăng ký & phân phòng', icon: 'bi-clipboard-check-fill', href: 'registrations.html', perm: ['registrations.submit', 'registrations.review'] },
-  { id: 'contracts', label: 'Hợp đồng', icon: 'bi-file-earmark-text-fill', href: 'contracts.html', perm: ['contracts.viewOwn', 'contracts.viewAll'] },
-  { id: 'payments', label: 'Thu phí', icon: 'bi-cash-coin', href: 'payments.html', perm: ['invoices.viewOwn', 'billing.operate'] },
-  { id: 'requests', label: 'Sự cố & yêu cầu', icon: 'bi-tools', href: 'requests.html', perm: ['requests.submit', 'requests.handle'] },
+  { id: 'rooms', label: 'Phòng ở', studentLabel: 'Phòng của tôi', icon: 'bi-door-open-fill', href: 'rooms.html', perm: 'rooms.view' },
+  { id: 'registrations', label: 'Đăng ký & phân phòng', studentLabel: 'Đăng ký ở', icon: 'bi-clipboard-check-fill', href: 'registrations.html', perm: ['registrations.submit', 'registrations.review'] },
+  { id: 'contracts', label: 'Hợp đồng', studentLabel: 'Hợp đồng của tôi', icon: 'bi-file-earmark-text-fill', href: 'contracts.html', perm: ['contracts.viewOwn', 'contracts.viewAll'] },
+  { id: 'payments', label: 'Thu phí', studentLabel: 'Hóa đơn & thanh toán', icon: 'bi-cash-coin', href: 'payments.html', perm: ['invoices.viewOwn', 'billing.operate'] },
+  { id: 'requests', label: 'Sự cố & yêu cầu', studentLabel: 'Báo sự cố', icon: 'bi-tools', href: 'requests.html', perm: ['requests.submit', 'requests.handle'] },
   { id: 'reports', label: 'Thống kê & báo cáo', icon: 'bi-bar-chart-fill', href: 'reports.html', perm: 'reports.operational' },
   { id: 'approvals', label: 'Đề xuất & phê duyệt', icon: 'bi-check2-square', href: 'approvals.html', perm: ['approvals.submit', 'approvals.review'] },
   { id: 'staff', label: 'Quản lý nhân viên', icon: 'bi-person-workspace', href: 'staff.html', perm: 'staff.manage' },
@@ -27,14 +27,21 @@ const MENU = [
 const ROLE_NAME = { admin: 'Quản trị viên', staff: 'Nhân viên', student: 'Sinh viên' };
 
 const Layout = {
+  setTitle(t) { const h = document.getElementById('pageTitle'); if (h) h.textContent = t; document.title = `${t} | Quản lý Ký túc xá`; },
   mount(pageId, title) {
     const user = Auth.require();
     if (!user) return null;
     const menuItem = MENU.find(m => m.id === pageId);
     const allowed = m => [].concat(m.perm).some(p => can(p, user.role));
     if (menuItem && !allowed(menuItem)) { location.href = 'dashboard.html'; return null; }
+    // Sinh viên không "quản lý" gì cả: dùng tên riêng cho menu và tiêu đề trang.
+    const labelOf = m => (user.role === 'student' && m.studentLabel) || m.label;
+    if (user.role === 'student' && menuItem && menuItem.studentLabel) {
+      title = menuItem.studentLabel;
+      document.title = `${title} | Quản lý Ký túc xá`;
+    }
     const items = MENU.filter(allowed)
-      .map(m => `<a class="nav-item ${m.id === pageId ? 'active' : ''}" href="${m.href}"><i class="bi ${m.icon}"></i>${m.label}</a>`).join('');
+      .map(m => `<a class="nav-item ${m.id === pageId ? 'active' : ''}" href="${m.href}"><i class="bi ${m.icon}"></i>${labelOf(m)}</a>`).join('');
     const scopeText = user.role === 'staff'
       ? (user.buildings && user.buildings.length ? `Tòa ${user.buildings.join(', ')}` : 'Tất cả các tòa')
       : '';
@@ -47,7 +54,7 @@ const Layout = {
         <header class="topbar">
           <div class="d-flex align-items-center gap-3">
             <button class="btn btn-light d-lg-none" id="toggleSide"><i class="bi bi-list"></i></button>
-            <h1>${UI.esc(title)}</h1>
+            <h1 id="pageTitle">${UI.esc(title)}</h1>
           </div>
           <div class="d-flex align-items-center gap-3">
           <div class="dropdown" id="notif">
