@@ -64,13 +64,13 @@ public class BillingController {
     }
 
     @DeleteMapping("/invoices/{id}/items/{itemId}")
-    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public InvoiceDetail removeItem(@PathVariable Long id, @PathVariable Long itemId) {
         return invoiceService.removeItem(id, itemId);
     }
 
     @PostMapping("/invoices/{id}/cancel")
-    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public InvoiceDetail cancel(@PathVariable Long id) {
         return invoiceService.cancel(id);
     }

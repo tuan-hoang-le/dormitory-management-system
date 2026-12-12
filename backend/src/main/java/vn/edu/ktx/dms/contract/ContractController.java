@@ -55,13 +55,13 @@ public class ContractController {
     }
 
     @PostMapping("/{id}/terminate")
-    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ContractResponse terminate(@PathVariable Long id, @Valid @RequestBody TerminateRequest body) {
         return contractService.terminate(id, body);
     }
 
     @PostMapping("/{id}/cancel")
-    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ContractResponse cancel(@PathVariable Long id, @Valid @RequestBody(required = false) CancelRequest body) {
         return contractService.cancel(id, body);
     }

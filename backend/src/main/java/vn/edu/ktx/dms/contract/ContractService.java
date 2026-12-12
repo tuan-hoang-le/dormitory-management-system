@@ -126,6 +126,9 @@ public class ContractService {
             contract.setEndDate(end);
             if (req.monthlyFee() != null) contract.setMonthlyFee(req.monthlyFee());
         } else if (contract.getStatus() == ContractStatus.ACTIVE) {
+            if (!currentUser.get().isAdmin()) {
+                throw BusinessException.forbidden("Chỉ quản trị viên mới được điều chỉnh tiền phòng của hợp đồng đang hiệu lực");
+            }
             boolean changesLockedFields = (req.startDate() != null && !req.startDate().equals(contract.getStartDate()))
                     || (req.endDate() != null && !req.endDate().equals(contract.getEndDate()))
                     || (StringUtils.hasText(req.contractCode()) && !req.contractCode().trim().equals(contract.getContractCode()));

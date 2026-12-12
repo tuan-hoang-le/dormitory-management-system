@@ -73,7 +73,7 @@ public class MaintenanceController {
     }
 
     @PostMapping("/{id}/reassign")
-    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public RequestResponse reassign(@PathVariable Long id, @Valid @RequestBody ReassignRequest body) {
         return maintenanceService.reassign(id, body);
     }

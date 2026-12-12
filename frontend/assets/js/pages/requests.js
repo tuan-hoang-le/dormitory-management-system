@@ -38,7 +38,7 @@
     let html = b('view', 'bi-eye', 'Chi tiết & lịch sử');
     if (!isStaff) return html + (r.status === 'PENDING' ? b('cancel', 'bi-x-circle', 'Hủy yêu cầu', 'text-danger') : '');
     if (r.status === 'PENDING') html += b('accept', 'bi-check2-circle', 'Tiếp nhận & phân công', 'text-success') + b('reject', 'bi-slash-circle', 'Từ chối', 'text-danger');
-    if (canWork(r)) html += b('progress', 'bi-journal-plus', 'Cập nhật tiến độ') + b('resolve', 'bi-patch-check', 'Hoàn tất', 'text-success') + b('reassign', 'bi-person-gear', 'Đổi người phụ trách');
+    if (canWork(r)) html += b('progress', 'bi-journal-plus', 'Cập nhật tiến độ') + b('resolve', 'bi-patch-check', 'Hoàn tất', 'text-success') + (isAdmin ? b('reassign', 'bi-person-gear', 'Đổi người phụ trách') : '');
     return html;
   };
 
@@ -76,7 +76,7 @@
     }
   };
 
-  const staffOptions = selected => state.staff.map(s => `<option value="${s.id}" ${s.id === selected ? 'selected' : ''}>${UI.esc(s.fullName)}${s.role === 'ADMIN' ? ' (QTV)' : ''}</option>`).join('');
+  const staffOptions = (selected, onlySelected = false) => state.staff.filter(s => !onlySelected || s.id === selected).map(s => `<option value="${s.id}" ${s.id === selected ? 'selected' : ''}>${UI.esc(s.fullName)}${s.role === 'ADMIN' ? ' (QTV)' : ''}</option>`).join('');
 
   const openCreate = () => {
     const res = state.residence;
@@ -107,9 +107,9 @@
   const openAccept = r => simple(r, {
     title: 'Tiếp nhận', submitText: 'Tiếp nhận', submitClass: 'btn-success', url: 'accept', done: 'Đã tiếp nhận và phân công',
     body: UI.field('Mức độ ưu tiên', `<select name="priority" class="form-select">${UI.options('priority', 'MEDIUM')}</select>`, 6)
-      + UI.field('Nhân viên phụ trách', `<select name="assignedTo" class="form-select">${staffOptions(user.id)}</select>`, 6)
+      + UI.field('Nhân viên phụ trách', (isAdmin ? `<select name="assignedTo" class="form-select">${staffOptions(user.id)}</select>` : `<select name="assignedTo" class="form-select" disabled>${staffOptions(user.id, true)}</select><div class="form-text">Nhân viên tự nhận xử lý; phân công cho người khác do quản trị viên thực hiện</div>`), 6)
       + UI.field('Ghi chú', '<input name="note" class="form-control" maxlength="2000">'),
-    map: d => ({ priority: d.priority, assignedTo: Number(d.assignedTo), note: d.note || null })
+    map: d => ({ priority: d.priority, assignedTo: isAdmin ? Number(d.assignedTo) : null, note: d.note || null })
   });
   const openReject = r => simple(r, {
     title: 'Từ chối', submitText: 'Từ chối', submitClass: 'btn-danger', url: 'reject', done: 'Đã từ chối yêu cầu',

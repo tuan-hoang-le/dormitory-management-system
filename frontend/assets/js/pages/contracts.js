@@ -2,6 +2,7 @@
   const user = Layout.mount('contracts', 'Quản lý hợp đồng');
   if (!user) return;
   const isStaff = user.role !== 'student';
+  const isAdmin = user.role === 'admin';
   const root = document.getElementById('content');
   const state = { q: '', status: '', expiring: false, rows: [] };
 
@@ -40,10 +41,10 @@
     const b = (act, icon, title, cls = 'text-primary') => `<button class="btn btn-sm btn-light" data-act="${act}" data-id="${c.id}" title="${title}"><i class="bi ${icon} ${cls}"></i></button>`;
     let html = b('view', 'bi-eye', 'Chi tiết');
     if (!isStaff) return html;
-    if (c.status === 'DRAFT' || c.status === 'ACTIVE') html += b('edit', 'bi-pencil-square', 'Chỉnh sửa');
+    if (c.status === 'DRAFT' || (c.status === 'ACTIVE' && isAdmin)) html += b('edit', 'bi-pencil-square', 'Chỉnh sửa');
     if (c.status === 'DRAFT' && !c.signedAt) html += b('sign', 'bi-pen', 'Xác nhận ký', 'text-success');
-    if (c.status === 'ACTIVE') html += b('extend', 'bi-calendar-plus', 'Gia hạn', 'text-success') + b('terminate', 'bi-x-octagon', 'Kết thúc hợp đồng', 'text-danger');
-    if (c.status === 'DRAFT') html += b('cancel', 'bi-trash', 'Hủy bản nháp', 'text-danger');
+    if (c.status === 'ACTIVE') html += b('extend', 'bi-calendar-plus', 'Gia hạn', 'text-success') + (isAdmin ? b('terminate', 'bi-x-octagon', 'Kết thúc hợp đồng', 'text-danger') : '');
+    if (c.status === 'DRAFT' && isAdmin) html += b('cancel', 'bi-trash', 'Hủy bản nháp', 'text-danger');
     return html;
   };
 

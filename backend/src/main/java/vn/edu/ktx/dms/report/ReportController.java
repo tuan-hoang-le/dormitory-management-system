@@ -40,6 +40,7 @@ public class ReportController {
     }
 
     @GetMapping("/finance")
+    @PreAuthorize("hasRole('ADMIN')")
     public FinanceReport finance(@RequestParam(required = false) String from,
                                  @RequestParam(required = false) String to) {
         return reportService.finance(from, to);
