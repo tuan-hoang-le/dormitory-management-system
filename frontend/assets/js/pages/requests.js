@@ -1,8 +1,8 @@
 (() => {
   const user = Layout.mount('requests', 'Sự cố & yêu cầu sửa chữa');
   if (!user) return;
-  const isStaff = user.role !== 'student';
-  const isAdmin = user.role === 'admin';
+  const isStaff = can('requests.handle');
+  const isAdmin = can('requests.assignOthers');
   const root = document.getElementById('content');
   const state = { status: '', category: '', q: '', from: '', to: '', mine: false, sort: 'new', rows: [], staff: [], residence: null };
   const PRIORITY_RANK = { HIGH: 3, MEDIUM: 2, LOW: 1 };

@@ -18,6 +18,38 @@ import java.util.List;
 public class AccountController {
 
     private final AccountService accountService;
+    private final vn.edu.ktx.dms.security.StaffScope staffScope;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    public record BuildingsRequest(java.util.List<
+            @jakarta.validation.constraints.Pattern(regexp = "^[A-Za-z0-9]{1,20}$", message = "Tên tòa chỉ gồm chữ và số") String> buildings) {
+    }
+
+    /** Khu phụ trách của mọi nhân viên: accountId -> danh sách tòa (không có = phụ trách tất cả). */
+    @GetMapping("/staff-buildings")
+    public java.util.Map<Long, java.util.List<String>> staffBuildings() {
+        java.util.Map<Long, java.util.List<String>> result = new java.util.TreeMap<>();
+        jdbc.query("SELECT account_id, building FROM staff_buildings ORDER BY account_id, building",
+                rs -> { result.computeIfAbsent(rs.getLong(1), k -> new java.util.ArrayList<>()).add(rs.getString(2)); });
+        return result;
+    }
+
+    /** Các tòa hiện có (lấy từ danh sách phòng), để chọn khi giao khu. */
+    @GetMapping("/buildings")
+    public java.util.List<String> buildings() {
+        return jdbc.queryForList("SELECT DISTINCT building FROM rooms ORDER BY building", String.class);
+    }
+
+    @PutMapping("/{id}/buildings")
+    @org.springframework.transaction.annotation.Transactional
+    public java.util.Set<String> assignBuildings(@PathVariable Long id, @Valid @RequestBody BuildingsRequest req) {
+        AccountResponse account = accountService.get(id);
+        if (account.role() != AccountRole.STAFF) {
+            throw vn.edu.ktx.dms.common.BusinessException.badRequest("Chỉ giao khu phụ trách cho tài khoản nhân viên");
+        }
+        staffScope.assign(id, req.buildings());
+        return staffScope.buildingsOf(id);
+    }
 
     @GetMapping
     public List<AccountResponse> list(@RequestParam(required = false) AccountRole role,

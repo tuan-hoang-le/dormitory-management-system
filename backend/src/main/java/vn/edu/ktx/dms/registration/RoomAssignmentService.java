@@ -11,6 +11,7 @@ import vn.edu.ktx.dms.repository.*;
 import vn.edu.ktx.dms.room.RoomOccupancyService;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.StaffScope;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -28,6 +29,7 @@ public class RoomAssignmentService {
     private final RoomRepository roomRepository;
     private final RoomOccupancyService occupancyService;
     private final CurrentUser currentUser;
+    private final StaffScope staffScope;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -37,7 +39,9 @@ public class RoomAssignmentService {
                 ? assignmentRepository.findByStudentIdDetailed(currentUser.requireStudentId())
                 : assignmentRepository.findAllDetailed();
         String q = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        java.util.Set<String> scope = staffScope.buildings();
         return assignments.stream()
+                .filter(a -> StaffScope.allows(scope, a.getRoom()))
                 .filter(a -> status == null || a.getStatus() == status)
                 .filter(a -> user.isStudent() || studentId == null || studentId.equals(a.getStudent().getId()))
                 .filter(a -> roomId == null || roomId.equals(a.getRoom().getId()))
@@ -81,6 +85,7 @@ public class RoomAssignmentService {
 
         Room room = roomRepository.findByIdForUpdate(roomId)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy phòng"));
+        staffScope.require(room);
         ensureRoomAvailable(room);
 
         LocalDate effectiveStart = startDate != null ? startDate : LocalDate.now(clock);
@@ -122,6 +127,8 @@ public class RoomAssignmentService {
             newRoom = lockRoom(newRoomId);
             oldRoom = lockRoom(oldRoomId);
         }
+        staffScope.require(oldRoom);
+        staffScope.require(newRoom);
         ensureRoomAvailable(newRoom);
 
         LocalDate transferDate = req.transferDate() != null ? req.transferDate() : LocalDate.now(clock);
@@ -158,6 +165,7 @@ public class RoomAssignmentService {
                 .orElseThrow(() -> BusinessException.badRequest("Sinh viên " + student.getStudentCode() + " hiện không cư trú tại ký túc xá"));
 
         Room room = lockRoom(current.getRoom().getId());
+        staffScope.require(room);
         LocalDate endDate = req.endDate() != null ? req.endDate() : LocalDate.now(clock);
         if (endDate.isBefore(current.getStartDate())) {
             throw BusinessException.badRequest("Ngày trả phòng không được trước ngày bắt đầu cư trú (" + current.getStartDate() + ")");

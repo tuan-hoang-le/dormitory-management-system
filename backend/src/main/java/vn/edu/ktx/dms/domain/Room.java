@@ -23,6 +23,9 @@ public class Room {
     @Column(name = "room_name", length = 100)
     private String roomName;
 
+    @Column(nullable = false, length = 20)
+    private String building;
+
     @Column(name = "room_type", length = 50)
     private String roomType;
 

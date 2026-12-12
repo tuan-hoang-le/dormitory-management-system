@@ -20,6 +20,7 @@ public final class RoomDtos {
             @NotBlank(message = "Vui lòng nhập mã phòng")
             @Size(max = 20, message = "Mã phòng tối đa 20 ký tự") String roomCode,
             @Size(max = 100, message = "Tên phòng tối đa 100 ký tự") String roomName,
+            @Size(max = 20, message = "Tên tòa tối đa 20 ký tự") String building,
             @Size(max = 50, message = "Loại phòng tối đa 50 ký tự") String roomType,
             @Min(value = 0, message = "Số tầng không hợp lệ") Integer floorNumber,
             @NotNull(message = "Vui lòng nhập sức chứa")
@@ -38,6 +39,7 @@ public final class RoomDtos {
             Long id,
             String roomCode,
             String roomName,
+            String building,
             String roomType,
             Integer floorNumber,
             int capacity,

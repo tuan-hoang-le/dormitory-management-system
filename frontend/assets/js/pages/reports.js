@@ -1,7 +1,7 @@
 (() => {
   const user = Layout.mount('reports', 'Thống kê & báo cáo');
   if (!user) return;
-  const isAdmin = user.role === 'admin';
+  const isAdmin = can('reports.finance');
   const root = document.getElementById('content');
   const charts = {};
   const shiftPeriod = (p, n) => { const [y, m] = p.split('-').map(Number); const t = y * 12 + (m - 1) + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };

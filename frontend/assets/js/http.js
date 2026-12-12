@@ -52,7 +52,13 @@ const ROLE_MAP = { ADMIN: 'admin', STAFF: 'staff', STUDENT: 'student' };
 const RemoteAuth = {
   async login(username, password) {
     const u = await Http.post('/api/auth/login', { username, password });
-    const user = { id: u.accountId, username: u.username, name: u.fullName, role: ROLE_MAP[u.role], studentId: u.studentId, remote: true };
+    return RemoteAuth.remember(u);
+  },
+  async register(body) {
+    return RemoteAuth.remember(await Http.post('/api/auth/register', body));
+  },
+  remember(u) {
+    const user = { id: u.accountId, username: u.username, name: u.fullName, role: ROLE_MAP[u.role], studentId: u.studentId, buildings: u.buildings || null, remote: true };
     sessionStorage.setItem('ktx_user', JSON.stringify(user));
     return user;
   },

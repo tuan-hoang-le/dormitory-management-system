@@ -50,6 +50,11 @@ public class BillingController {
         return invoiceService.detail(id);
     }
 
+    @GetMapping("/invoices/{id}/payment-qr")
+    public PaymentQr paymentQr(@PathVariable Long id) {
+        return invoiceService.paymentQr(id);
+    }
+
     @PostMapping("/invoices/generate")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyRole('STAFF','ADMIN')")

@@ -26,10 +26,9 @@
         <span class="demo-acc text-primary" data-u="admin">admin</span> ·
         <span class="demo-acc text-primary" data-u="staff">staff</span> ·
         <span class="demo-acc text-primary" data-u="sv001">sv001</span></div>
+      <div class="mt-3 text-center small">Sinh viên chưa có tài khoản? <a href="register.html" class="fw-semibold">Đăng ký</a></div>
     </form>
   </div>
-  <script src="assets/js/api.js"></script>
-  <script src="assets/js/layout.js"></script>
   <script src="assets/js/http.js"></script>
   <script>
     document.querySelectorAll('.demo-acc').forEach(e => e.onclick = () => {
@@ -45,8 +44,7 @@
         await RemoteAuth.login(username.value.trim(), password.value);
         location.href = 'dashboard.html';
       } catch (ex) {
-        if (ex.offline && Auth.login(username.value.trim(), password.value)) location.href = 'dashboard.html';
-        else showErr(ex.offline ? 'Sai tên đăng nhập hoặc mật khẩu' : ex.message);
+        showErr(ex.message);
       } finally {
         btnLogin.disabled = false;
       }

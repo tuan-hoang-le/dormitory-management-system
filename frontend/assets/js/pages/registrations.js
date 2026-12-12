@@ -1,7 +1,7 @@
 (() => {
   const user = Layout.mount('registrations', 'Đăng ký & phân phòng');
   if (!user) return;
-  const isStaff = user.role !== 'student';
+  const isStaff = can('registrations.review');
   const root = document.getElementById('content');
   const state = { tab: 'registrations', q: '', regStatus: '', asgStatus: '', regs: [], assignments: [] };
 

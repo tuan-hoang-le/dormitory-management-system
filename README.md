@@ -1,38 +1,79 @@
 # Hệ thống quản lý ký túc xá
 
-Cây thư mục dự án (theo `tailieu.docx`: Bootstrap + Spring Boot + MySQL + REST API).
+Bootstrap + Spring Boot 3 (Java 17) + MySQL, REST API. Backend phục vụ luôn giao diện trong `frontend/`.
+
+## Kiến trúc
+
+```
+Trình duyệt (frontend/)                      Backend Spring Boot (backend/)                         MySQL
+┌──────────────────────────┐   REST + cookie  ┌───────────────────────────────────────────────┐  ┌──────────┐
+│ pages/*.js  (mỗi trang)  │ ───────────────► │ 1. SecurityConfig: đăng nhập, vai trò theo URL │  │ schema   │
+│ permissions.js (bảng     │  X-Account-Id    │    + chặn tab hiển thị sai tài khoản           │  │ .sql     │
+│   phân quyền duy nhất)   │                  │ 2. @PreAuthorize: vai trò theo thao tác        │─►│          │
+│ layout.js (menu theo     │ ◄─────────────── │ 3. StaffScope: nhân viên chỉ trong tòa được giao│  │          │
+│   quyền) · http.js · ui.js│   JSON           │ 4. Service: sinh viên chỉ dữ liệu của mình,    │  │          │
+└──────────────────────────┘                  │    quy tắc nghiệp vụ (mỗi quy tắc ở MỘT chỗ)   │  └──────────┘
+                                              │ ApprovalService: đề xuất → duyệt → gọi lại     │
+                                              │    đúng nghiệp vụ gốc                          │
+                                              └───────────────────────────────────────────────┘
+```
+
+- **Một nguồn dữ liệu:** mọi trang đều gọi backend; không còn dữ liệu giả trong trình duyệt.
+- **Một bảng phân quyền:** `frontend/assets/js/permissions.js` khớp 1-1 với kiểm tra ở backend; giao diện chỉ ẩn/hiện, backend luôn chặn lại khi gọi sai quyền. Chi tiết: [docs/PHAN-QUYEN.md](docs/PHAN-QUYEN.md).
+- **Không trùng quy tắc:** luồng đề xuất – duyệt không viết lại nghiệp vụ mà gọi đúng hàm gốc (kết thúc hợp đồng vẫn kiểm tra công nợ…).
 
 ```
 .
-├── frontend/                 # (Front-end) HTML, CSS, JS, Bootstrap
-│   ├── index.html            # Chuyển hướng sang đăng nhập
-│   ├── login.html            # Đăng nhập (4.1)
-│   ├── dashboard.html        # Tổng quan theo vai trò
-│   ├── students.html         # Quản lý sinh viên (4.2)
-│   ├── rooms.html            # Quản lý phòng (4.3)
-│   ├── registrations.html    # Đăng ký & phân phòng (4.4)
-│   ├── contracts.html        # Hợp đồng (4.5)
-│   ├── payments.html         # Thu phí (4.6)
-│   ├── requests.html         # Sự cố & yêu cầu (4.7)
-│   ├── reports.html          # Thống kê & báo cáo (4.8)
-│   ├── accounts.html         # Tài khoản & phân quyền (admin)
-│   └── assets/
-│       ├── css/style.css
-│       └── js/
-│           ├── api.js        # Lớp dữ liệu (mock localStorage -> thay bằng fetch REST)
-│           ├── layout.js     # Auth + sidebar/topbar theo vai trò
-│           ├── crud.js       # Bảng CRUD dùng chung
-│           └── pages/*.js    # Logic từng trang
-├── backend/                  # (Backend) Java Spring Boot - controller/service/repository/entity
-├── database/                 # (DB) schema.sql, data.sql cho MySQL
-├── docs/                     # Tài liệu, ERD
-├── tailieu.docx
-└── README.md
+├── frontend/            HTML + Bootstrap; assets/js: http.js, ui.js, permissions.js, layout.js, pages/*.js
+├── backend/             Spring Boot: auth, student, room, registration, contract, billing, maintenance,
+│                        report, approval, dashboard, security (StaffScope, LoginAttemptGuard)
+├── database/            schema.sql, data.sql, migrations/ (nâng cấp database đã có)
+├── tools/load-test.mjs  Đo chịu tải
+└── docs/                PHAN-QUYEN.md, CHIU-TAI.md
 ```
 
-## Chạy frontend
-Mở `frontend/login.html` (hoặc `npx serve frontend`).
-Tài khoản demo (mật khẩu `123456`): `admin`, `staff`, `sv001`.
+## Chạy dự án
 
-## Nối backend
-Chỉ cần thay thân các hàm trong `API` ([api.js](frontend/assets/js/api.js)) bằng `fetch('/api/<entity>')`.
+Cần: JDK 17, MySQL/MariaDB (ví dụ XAMPP) chạy ở `localhost:3306`, user `root`.
+
+**Lần đầu (database mới):**
+
+```powershell
+cd backend; $env:DB_INIT="always"; .\mvnw.cmd spring-boot:run
+```
+
+**Những lần sau:** bỏ `DB_INIT` (nếu để `always`, `schema.sql` sẽ báo bảng đã tồn tại):
+
+```powershell
+cd backend; .\mvnw.cmd spring-boot:run
+```
+
+**Đã có database từ phiên bản trước** (chưa có phân khu / đề xuất): chạy một lần
+
+```powershell
+cmd /c "C:\xampp\mysql\bin\mysql.exe -u root dormitory_db < database\migrations\2026-12-12_phan-khu_de-xuat-duyet.sql"
+```
+
+Mở http://localhost:8080 · Tài khoản mẫu (mật khẩu `123456`):
+
+| Tài khoản | Vai trò | Ghi chú |
+|---|---|---|
+| `admin` | Quản trị viên | Toàn quyền, duyệt đề xuất |
+| `staff` | Nhân viên | Phụ trách **tòa A, B** |
+| `kythuat` | Nhân viên | Chưa giao tòa = phụ trách tất cả |
+| `sv001`, `sv002`, `sv003`, `sv005` | Sinh viên | Sinh viên mới tự đăng ký ở `register.html` |
+
+Biến môi trường hữu ích: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_POOL_SIZE`, `TOMCAT_MAX_THREADS`,
+`BANK_BIN`, `BANK_NAME`, `BANK_ACCOUNT_NO`, `BANK_ACCOUNT_NAME` (tài khoản nhận tiền cho mã VietQR — mặc định là tài khoản mẫu, **phải đổi** trước khi dùng thật).
+
+## Kiểm thử
+
+```powershell
+cd backend; .\mvnw.cmd test
+```
+
+```powershell
+node tools/load-test.mjs 2000
+```
+
+Kết quả đo tải và giới hạn: [docs/CHIU-TAI.md](docs/CHIU-TAI.md).

@@ -1,6 +1,8 @@
 *.md
 !README.md
 !**/README.md
+!docs/**/*.md
+!docs/*.md
 CLAUDE.md
 **/CLAUDE.md
 CLAUDE.local.md

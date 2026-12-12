@@ -1,5 +1,6 @@
 package vn.edu.ktx.dms.student;
 
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Past;
@@ -13,6 +14,29 @@ import java.time.LocalDateTime;
 public final class StudentDtos {
 
     private StudentDtos() {
+    }
+
+    /** Sinh viên tự đăng ký tài khoản (không cần đăng nhập). */
+    public record SignUpRequest(
+            @NotBlank(message = "Vui lòng nhập mã sinh viên")
+            @Pattern(regexp = "^[A-Za-z0-9]{3,20}$", message = "Mã sinh viên chỉ gồm chữ và số, 3–20 ký tự") String studentCode,
+            @NotBlank(message = "Vui lòng nhập họ tên")
+            @Size(max = 100, message = "Họ tên tối đa 100 ký tự") String fullName,
+            @NotNull(message = "Vui lòng nhập ngày sinh")
+            @Past(message = "Ngày sinh phải là ngày trong quá khứ") LocalDate dateOfBirth,
+            @Size(max = 10) String gender,
+            @Pattern(regexp = "^$|^(0|\\+84)\\d{8,10}$", message = "Số điện thoại không hợp lệ")
+            @Size(max = 20) String phoneNumber,
+            @NotBlank(message = "Vui lòng nhập email")
+            @Email(message = "Email không hợp lệ") @Size(max = 100) String email,
+            @Size(max = 50) String className,
+            @Size(max = 100) String faculty,
+            @NotBlank(message = "Vui lòng nhập tên đăng nhập")
+            @Pattern(regexp = "^[A-Za-z0-9._]{4,50}$", message = "Tên đăng nhập 4–50 ký tự, chỉ gồm chữ, số, dấu chấm hoặc gạch dưới") String username,
+            @NotBlank(message = "Vui lòng nhập mật khẩu")
+            @Size(min = 8, max = 100, message = "Mật khẩu từ 8 đến 100 ký tự")
+            @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "Mật khẩu phải có cả chữ và số") String password
+    ) {
     }
 
     public record CreateRequest(

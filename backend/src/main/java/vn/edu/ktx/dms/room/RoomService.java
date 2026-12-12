@@ -9,7 +9,9 @@ import vn.edu.ktx.dms.domain.*;
 import vn.edu.ktx.dms.repository.*;
 import vn.edu.ktx.dms.room.RoomDtos.*;
 import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.StaffScope;
 
+import java.util.Set;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -28,6 +30,7 @@ public class RoomService {
     private final MaintenanceRequestRepository maintenanceRepository;
     private final RoomOccupancyService occupancyService;
     private final CurrentUser currentUser;
+    private final StaffScope staffScope;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -35,8 +38,10 @@ public class RoomService {
         Map<Long, Long> occupancy = occupancyService.activeCountByRoom();
         String q = normalizeLower(keyword);
         String type = normalizeLower(roomType);
+        Set<String> scope = staffScope.buildings();
 
         return roomRepository.findAll().stream()
+                .filter(r -> StaffScope.allows(scope, r))
                 .sorted(Comparator.comparing(Room::getRoomCode))
                 .filter(r -> status == null || r.getStatus() == status)
                 .filter(r -> floor == null || floor.equals(r.getFloorNumber()))
@@ -58,6 +63,7 @@ public class RoomService {
     @Transactional(readOnly = true)
     public RoomDetail detail(Long id) {
         Room room = load(id);
+        staffScope.require(room);
         long occupied = assignmentRepository.countByRoomIdAndStatus(id, AssignmentStatus.ACTIVE);
         List<ResidentSummary> residents = currentUser.get().isStudent()
                 ? List.of()
@@ -95,9 +101,12 @@ public class RoomService {
         if (roomRepository.existsByRoomCodeIgnoreCase(code)) {
             throw BusinessException.conflict("Mã phòng " + code + " đã tồn tại");
         }
+        String building = buildingOf(req.building(), code);
+        staffScope.requireBuilding(building);
         LocalDateTime now = LocalDateTime.now(clock);
         Room room = new Room();
         room.setRoomCode(code);
+        room.setBuilding(building);
         room.setRoomName(StringUtils.hasText(req.roomName()) ? req.roomName().trim() : "Phòng " + code);
         room.setRoomType(clean(req.roomType()));
         room.setFloorNumber(req.floorNumber());
@@ -113,7 +122,10 @@ public class RoomService {
     @Transactional
     public RoomResponse update(Long id, RoomRequest req) {
         Room room = loadForUpdate(id);
+        staffScope.require(room);
         String code = req.roomCode().trim();
+        String building = buildingOf(req.building(), code);
+        staffScope.requireBuilding(building);
         if (!code.equalsIgnoreCase(room.getRoomCode()) && roomRepository.existsByRoomCodeIgnoreCaseAndIdNot(code, id)) {
             throw BusinessException.conflict("Mã phòng " + code + " đã tồn tại");
         }
@@ -123,6 +135,7 @@ public class RoomService {
                     + ") xuống thấp hơn số sinh viên đang ở (" + occupied + ")");
         }
         room.setRoomCode(code);
+        room.setBuilding(building);
         room.setRoomName(StringUtils.hasText(req.roomName()) ? req.roomName().trim() : "Phòng " + code);
         room.setRoomType(clean(req.roomType()));
         room.setFloorNumber(req.floorNumber());
@@ -136,6 +149,7 @@ public class RoomService {
     @Transactional
     public RoomResponse changeStatus(Long id, RoomStatus status) {
         Room room = loadForUpdate(id);
+        staffScope.require(room);
         long occupied = assignmentRepository.countByRoomIdAndStatus(id, AssignmentStatus.ACTIVE);
         if (status == RoomStatus.MAINTENANCE || status == RoomStatus.INACTIVE) {
             if (occupied > 0) {
@@ -153,6 +167,7 @@ public class RoomService {
     @Transactional
     public DeleteResult delete(Long id) {
         Room room = loadForUpdate(id);
+        staffScope.require(room);
         long occupied = assignmentRepository.countByRoomIdAndStatus(id, AssignmentStatus.ACTIVE);
         if (occupied > 0) {
             throw BusinessException.conflict("Phòng đang có " + occupied + " sinh viên cư trú, không thể xóa");
@@ -174,6 +189,12 @@ public class RoomService {
         return new DeleteResult(id, room.getRoomCode(), true, null, "Đã xóa phòng thành công");
     }
 
+    /** Tòa nhập tay, hoặc mặc định là chữ cái đầu của mã phòng (A101 -> A). */
+    private static String buildingOf(String building, String roomCode) {
+        if (StringUtils.hasText(building)) return building.trim().toUpperCase(Locale.ROOT);
+        return roomCode.substring(0, 1).toUpperCase(Locale.ROOT);
+    }
+
     private Room load(Long id) {
         return roomRepository.findById(id)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy phòng"));
@@ -186,7 +207,7 @@ public class RoomService {
 
     private RoomResponse toResponse(Room r, long occupied) {
         long free = r.acceptsResidents() ? Math.max(0, r.getCapacity() - occupied) : 0;
-        return new RoomResponse(r.getId(), r.getRoomCode(), r.getRoomName(), r.getRoomType(),
+        return new RoomResponse(r.getId(), r.getRoomCode(), r.getRoomName(), r.getBuilding(), r.getRoomType(),
                 r.getFloorNumber(), r.getCapacity(), occupied, free, r.getStatus(), r.getDescription(),
                 r.getCreatedAt(), r.getUpdatedAt());
     }

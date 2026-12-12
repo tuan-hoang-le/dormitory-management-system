@@ -57,6 +57,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/maintenance-requests", "/api/maintenance-requests/*/cancel").hasRole(STUDENT)
                         .requestMatchers(HttpMethod.POST, "/api/maintenance-requests/**").hasAnyRole(STAFF, ADMIN)
                         .requestMatchers("/api/lookups/my-residence").hasRole(STUDENT)
+                        .requestMatchers("/api/approvals/**").hasAnyRole(STAFF, ADMIN)
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(ex -> ex

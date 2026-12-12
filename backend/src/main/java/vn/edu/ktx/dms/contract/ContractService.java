@@ -12,6 +12,7 @@ import vn.edu.ktx.dms.repository.*;
 import vn.edu.ktx.dms.room.RoomOccupancyService;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.StaffScope;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -36,6 +37,7 @@ public class ContractService {
     private final InvoiceRepository invoiceRepository;
     private final RoomOccupancyService occupancyService;
     private final CurrentUser currentUser;
+    private final StaffScope staffScope;
     private final Clock clock;
 
     @Value("${app.contract-expiring-days}")
@@ -50,7 +52,10 @@ public class ContractService {
         Map<Long, String> roomByStudent = currentRoomCodes();
         Set<Long> withOpenContract = new HashSet<>(contractRepository.findStudentIdsWithStatus(OPEN_STATUSES));
         String q = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        Set<String> scope = staffScope.buildings();
+        Map<Long, String> buildingByStudent = scope == null ? Map.of() : staffScope.buildingByStudent();
         return contracts.stream()
+                .filter(c -> StaffScope.allowsStudent(scope, buildingByStudent, c.getStudent().getId()))
                 .filter(c -> status == null || c.getStatus() == status)
                 .filter(c -> q.isEmpty()
                         || c.getContractCode().toLowerCase(Locale.ROOT).contains(q)
@@ -81,6 +86,7 @@ public class ContractService {
         }
         RoomAssignment assignment = assignmentRepository.findByStudentIdAndStatus(student.getId(), AssignmentStatus.ACTIVE)
                 .orElseThrow(() -> BusinessException.badRequest("Sinh viên chưa được phân phòng, cần phân phòng trước khi lập hợp đồng"));
+        staffScope.require(assignment.getRoom());
         if (!assignment.getRoom().acceptsResidents()) {
             throw BusinessException.badRequest("Phòng " + assignment.getRoom().getRoomCode() + " đang bảo trì hoặc ngừng sử dụng");
         }
@@ -262,6 +268,7 @@ public class ContractService {
         if (user.isStudent() && !contract.getStudent().getId().equals(user.studentId())) {
             throw BusinessException.forbidden("Bạn chỉ được xem hợp đồng của chính mình");
         }
+        staffScope.requireStudent(contract.getStudent().getId());
         return contract;
     }
 
@@ -269,6 +276,7 @@ public class ContractService {
         Contract contract = contractRepository.findDetailById(id)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy hợp đồng"));
         studentRepository.findByIdForUpdate(contract.getStudent().getId());
+        staffScope.requireStudent(contract.getStudent().getId());
         return contract;
     }
 

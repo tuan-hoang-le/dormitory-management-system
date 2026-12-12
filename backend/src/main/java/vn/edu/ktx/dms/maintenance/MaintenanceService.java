@@ -10,6 +10,7 @@ import vn.edu.ktx.dms.maintenance.MaintenanceDtos.*;
 import vn.edu.ktx.dms.repository.*;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.StaffScope;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -30,6 +31,7 @@ public class MaintenanceService {
     private final AccountRepository accountRepository;
     private final RoomAssignmentRepository assignmentRepository;
     private final CurrentUser currentUser;
+    private final StaffScope staffScope;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -40,7 +42,9 @@ public class MaintenanceService {
                 ? requestRepository.findByStudentIdDetailed(currentUser.requireStudentId())
                 : requestRepository.findAllDetailed();
         String q = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        java.util.Set<String> scope = staffScope.buildings();
         return requests.stream()
+                .filter(r -> StaffScope.allows(scope, r.getRoom()))
                 .filter(r -> status == null || r.getStatus() == status)
                 .filter(r -> category == null || r.getCategory() == category)
                 .filter(r -> from == null || !r.getCreatedAt().toLocalDate().isBefore(from))
@@ -64,6 +68,7 @@ public class MaintenanceService {
         if (user.isStudent() && !request.getStudent().getId().equals(user.studentId())) {
             throw BusinessException.forbidden("Bạn chỉ được xem yêu cầu do chính mình gửi");
         }
+        staffScope.require(request.getRoom());
         List<HistoryResponse> history = historyRepository.findByRequestId(id).stream()
                 .map(h -> new HistoryResponse(h.getId(), h.getUpdatedBy().getFullName(), h.getOldStatus(),
                         h.getNewStatus(), h.getNote(), h.getCreatedAt()))
@@ -174,7 +179,9 @@ public class MaintenanceService {
 
     private MaintenanceRequest lock(Long id) {
         requestRepository.findByIdForUpdate(id).orElseThrow(() -> BusinessException.notFound("Không tìm thấy yêu cầu"));
-        return requestRepository.findDetailById(id).orElseThrow();
+        MaintenanceRequest request = requestRepository.findDetailById(id).orElseThrow();
+        staffScope.require(request.getRoom());
+        return request;
     }
 
     private void requireStatus(MaintenanceRequest request, RequestStatus expected, String message) {

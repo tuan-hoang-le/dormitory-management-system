@@ -1,0 +1,154 @@
+package vn.edu.ktx.dms.approval;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import vn.edu.ktx.dms.approval.ApprovalDtos.*;
+import vn.edu.ktx.dms.billing.InvoiceService;
+import vn.edu.ktx.dms.common.BusinessException;
+import vn.edu.ktx.dms.contract.ContractDtos;
+import vn.edu.ktx.dms.contract.ContractService;
+import vn.edu.ktx.dms.domain.*;
+import vn.edu.ktx.dms.repository.ApprovalRequestRepository;
+import vn.edu.ktx.dms.repository.ContractRepository;
+import vn.edu.ktx.dms.repository.InvoiceRepository;
+import vn.edu.ktx.dms.security.AccountPrincipal;
+import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.StaffScope;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * Quy trình đề xuất – duyệt: nhân viên không tự thực hiện các thao tác khó đảo ngược
+ * (kết thúc hợp đồng, hủy hợp đồng nháp, hủy hóa đơn) mà gửi đề xuất; quản trị viên duyệt thì
+ * hệ thống gọi đúng nghiệp vụ gốc với đầy đủ kiểm tra, nên quy tắc chỉ nằm ở một chỗ.
+ */
+@Service
+@RequiredArgsConstructor
+public class ApprovalService {
+
+    private final ApprovalRequestRepository approvalRepository;
+    private final ContractRepository contractRepository;
+    private final InvoiceRepository invoiceRepository;
+    private final ContractService contractService;
+    private final InvoiceService invoiceService;
+    private final CurrentUser currentUser;
+    private final StaffScope staffScope;
+    private final Clock clock;
+
+    @Transactional(readOnly = true)
+    public List<ApprovalResponse> list(ApprovalStatus status) {
+        AccountPrincipal user = currentUser.get();
+        List<ApprovalRequest> rows = user.isAdmin()
+                ? approvalRepository.findAllDetailed()
+                : approvalRepository.findByRequesterDetailed(user.accountId());
+        return rows.stream().filter(a -> status == null || a.getStatus() == status).map(this::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public long pendingCount() {
+        return approvalRepository.countByStatus(ApprovalStatus.PENDING);
+    }
+
+    @Transactional
+    public ApprovalResponse create(CreateRequest req) {
+        if (approvalRepository.existsByActionTypeAndTargetIdAndStatus(req.actionType(), req.targetId(), ApprovalStatus.PENDING)) {
+            throw BusinessException.conflict("Đã có đề xuất đang chờ duyệt cho đối tượng này");
+        }
+        ApprovalRequest a = new ApprovalRequest();
+        a.setActionType(req.actionType());
+        a.setTargetId(req.targetId());
+        a.setReason(req.reason().trim());
+        switch (req.actionType()) {
+            case CONTRACT_TERMINATE, CONTRACT_CANCEL -> {
+                Contract c = contractRepository.findDetailById(req.targetId())
+                        .orElseThrow(() -> BusinessException.notFound("Không tìm thấy hợp đồng"));
+                staffScope.requireStudent(c.getStudent().getId());
+                ContractStatus expected = req.actionType() == ApprovalAction.CONTRACT_TERMINATE ? ContractStatus.ACTIVE : ContractStatus.DRAFT;
+                if (c.getStatus() != expected) {
+                    throw BusinessException.badRequest(req.actionType() == ApprovalAction.CONTRACT_TERMINATE
+                            ? "Chỉ đề xuất kết thúc được hợp đồng đang hiệu lực"
+                            : "Chỉ đề xuất hủy được hợp đồng bản nháp");
+                }
+                if (req.actionType() == ApprovalAction.CONTRACT_TERMINATE) {
+                    if (req.terminatedDate() == null) throw BusinessException.badRequest("Vui lòng nhập ngày kết thúc thực tế");
+                    a.setPayload(req.terminatedDate().toString());
+                }
+                a.setTargetLabel(c.getContractCode() + " – " + c.getStudent().getFullName());
+            }
+            case INVOICE_CANCEL -> {
+                Invoice i = invoiceRepository.findDetailById(req.targetId())
+                        .orElseThrow(() -> BusinessException.notFound("Không tìm thấy hóa đơn"));
+                staffScope.requireStudent(i.getStudent().getId());
+                if (i.getStatus() == InvoiceStatus.CANCELLED) throw BusinessException.badRequest("Hóa đơn đã bị hủy trước đó");
+                if (!i.getPayments().isEmpty()) throw BusinessException.badRequest("Hóa đơn đã có thanh toán, không thể hủy");
+                a.setTargetLabel(i.getInvoiceCode() + " – " + i.getStudent().getFullName());
+            }
+        }
+        a.setStatus(ApprovalStatus.PENDING);
+        a.setRequestedBy(currentUser.accountRef());
+        a.setCreatedAt(LocalDateTime.now(clock));
+        return toResponse(approvalRepository.save(a));
+    }
+
+    /** Duyệt và thực hiện ngay. Nếu nghiệp vụ gốc từ chối (ví dụ sinh viên còn nợ), toàn bộ được hoàn tác và đề xuất vẫn chờ duyệt. */
+    @Transactional
+    public ApprovalResponse approve(Long id, ReviewRequest req) {
+        ApprovalRequest a = lockPending(id);
+        switch (a.getActionType()) {
+            case CONTRACT_TERMINATE -> contractService.terminate(a.getTargetId(),
+                    new ContractDtos.TerminateRequest(LocalDate.parse(a.getPayload()), shorten(a.getReason(), 500)));
+            case CONTRACT_CANCEL -> contractService.cancel(a.getTargetId(), new ContractDtos.CancelRequest(shorten(a.getReason(), 500)));
+            case INVOICE_CANCEL -> invoiceService.cancel(a.getTargetId());
+        }
+        return review(a, ApprovalStatus.APPROVED, req);
+    }
+
+    @Transactional
+    public ApprovalResponse reject(Long id, ReviewRequest req) {
+        ApprovalRequest a = lockPending(id);
+        if (req == null || !StringUtils.hasText(req.note())) throw BusinessException.badRequest("Vui lòng nhập lý do từ chối");
+        return review(a, ApprovalStatus.REJECTED, req);
+    }
+
+    /** Người gửi tự rút đề xuất khi chưa được xử lý. */
+    @Transactional
+    public void withdraw(Long id) {
+        ApprovalRequest a = lockPending(id);
+        if (!a.getRequestedBy().getId().equals(currentUser.get().accountId())) {
+            throw BusinessException.forbidden("Bạn chỉ được rút đề xuất do chính mình gửi");
+        }
+        approvalRepository.delete(a);
+    }
+
+    private ApprovalResponse review(ApprovalRequest a, ApprovalStatus status, ReviewRequest req) {
+        a.setStatus(status);
+        a.setReviewedBy(currentUser.accountRef());
+        a.setReviewNote(req == null || !StringUtils.hasText(req.note()) ? null : req.note().trim());
+        a.setReviewedAt(LocalDateTime.now(clock));
+        return toResponse(a);
+    }
+
+    private ApprovalRequest lockPending(Long id) {
+        ApprovalRequest a = approvalRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> BusinessException.notFound("Không tìm thấy đề xuất"));
+        if (a.getStatus() != ApprovalStatus.PENDING) throw BusinessException.badRequest("Đề xuất đã được xử lý");
+        return a;
+    }
+
+    private static String shorten(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max);
+    }
+
+    private ApprovalResponse toResponse(ApprovalRequest a) {
+        return new ApprovalResponse(a.getId(), a.getActionType(), a.getTargetId(), a.getTargetLabel(),
+                a.getPayload() == null ? null : LocalDate.parse(a.getPayload()), a.getReason(), a.getStatus(),
+                a.getRequestedBy().getId(), a.getRequestedBy().getFullName(),
+                a.getReviewedBy() == null ? null : a.getReviewedBy().getFullName(),
+                a.getReviewNote(), a.getCreatedAt(), a.getReviewedAt());
+    }
+}

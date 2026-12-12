@@ -17,6 +17,8 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
 
     boolean existsByStudentCodeIgnoreCase(String studentCode);
 
+    java.util.Optional<Student> findByStudentCodeIgnoreCase(String studentCode);
+
     boolean existsByStudentCodeIgnoreCaseAndIdNot(String studentCode, Long id);
 
     @Query("select s from Student s left join fetch s.account order by s.studentCode")

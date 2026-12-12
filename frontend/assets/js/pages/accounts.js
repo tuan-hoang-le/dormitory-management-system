@@ -7,7 +7,7 @@
     return;
   }
 
-  const state = { q: '', role: '', status: '', rows: [] };
+  const state = { q: '', role: '', status: '', rows: [], scope: {} };
   root.innerHTML = `
     <div class="card-x">
       <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
@@ -35,6 +35,7 @@
       `<button class="btn btn-sm btn-light" data-act="${act}" data-id="${a.id}" title="${title}"><i class="bi ${icon} ${cls}"></i></button>`;
     const isSelf = a.id === user.id;
     let html = b('edit', 'bi-pencil-square', 'Chỉnh sửa');
+    if (a.role === 'STAFF') html += b('buildings', 'bi-geo-alt', 'Giao khu phụ trách', 'text-success');
     if (!isSelf) {
       html += a.status === 'ACTIVE'
         ? b('lock', 'bi-lock', 'Khóa tài khoản', 'text-warning')
@@ -48,7 +49,7 @@
     tbody.innerHTML = state.rows.map(a => `<tr>
       <td class="fw-semibold">${UI.esc(a.username)}</td>
       <td>${UI.esc(a.fullName)}</td>
-      <td>${UI.badge('role', a.role)}</td>
+      <td>${UI.badge('role', a.role)}${a.role === 'STAFF' ? `<div class="small text-muted">${state.scope[a.id] ? 'Tòa ' + UI.esc(state.scope[a.id].join(', ')) : 'Tất cả các tòa'}</div>` : ''}</td>
       <td>${UI.badge('accountStatus', a.status)}</td>
       <td>${a.studentCode ? `${UI.esc(a.studentName)} <span class="text-muted small">(${UI.esc(a.studentCode)})</span>` : '<span class="text-muted">—</span>'}</td>
       <td class="text-nowrap small text-muted">${UI.datetime(a.lastLoginAt)}</td>
@@ -59,7 +60,10 @@
   const load = async () => {
     tbody.innerHTML = UI.loading(7);
     try {
-      state.rows = await Http.get('/api/accounts', { q: state.q, role: state.role, status: state.status });
+      [state.rows, state.scope] = await Promise.all([
+        Http.get('/api/accounts', { q: state.q, role: state.role, status: state.status }),
+        Http.get('/api/accounts/staff-buildings')
+      ]);
       render();
     } catch (e) {
       tbody.innerHTML = UI.errorRow(7, e.message);
@@ -142,6 +146,26 @@
     }
   });
 
+  const openBuildings = async a => {
+    let all = [];
+    try { all = await Http.get('/api/accounts/buildings'); } catch (e) { UI.toast(e.message, 'error'); return; }
+    const mine = state.scope[a.id] || [];
+    UI.modal({
+      title: `Khu phụ trách của ${a.fullName}`, submitText: 'Lưu',
+      body: `<p class="small text-muted">Nhân viên chỉ thấy và thao tác phòng, phân phòng, hợp đồng, hóa đơn, điện nước, sự cố thuộc các tòa được chọn.
+        Không chọn tòa nào = phụ trách <b>tất cả các tòa</b>.</p>
+        <div class="d-flex flex-wrap gap-3">${all.map(b => `<div class="form-check">
+          <input class="form-check-input" type="checkbox" name="b_${UI.esc(b)}" id="b_${UI.esc(b)}" ${mine.includes(b) ? 'checked' : ''}>
+          <label class="form-check-label fw-semibold" for="b_${UI.esc(b)}">Tòa ${UI.esc(b)}</label></div>`).join('')}</div>`,
+      onSubmit: async d => {
+        const buildings = Object.keys(d).filter(k => k.startsWith('b_')).map(k => k.slice(2));
+        await Http.put(`/api/accounts/${a.id}/buildings`, { buildings });
+        UI.toast('Đã cập nhật khu phụ trách');
+        load();
+      }
+    });
+  };
+
   tbody.addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -150,6 +174,7 @@
     else if (b.dataset.act === 'lock') toggleStatus(a, 'LOCKED');
     else if (b.dataset.act === 'unlock') toggleStatus(a, 'ACTIVE');
     else if (b.dataset.act === 'delete') confirmDelete(a);
+    else if (b.dataset.act === 'buildings') openBuildings(a);
   });
 
   root.querySelector('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); load(); });

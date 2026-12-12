@@ -140,6 +140,56 @@ public class StudentService {
         return toResponse(student, null);
     }
 
+    /**
+     * Sinh viên tự đăng ký. Nếu nhà trường đã nhập hồ sơ (mã SV) mà chưa có tài khoản thì liên kết vào hồ sơ đó,
+     * với điều kiện ngày sinh khớp; nếu chưa có hồ sơ thì tạo hồ sơ mới ở trạng thái hoạt động.
+     */
+    @Transactional
+    public void signUp(SignUpRequest req) {
+        String code = req.studentCode().trim().toUpperCase(Locale.ROOT);
+        String username = req.username().trim();
+        if (accountRepository.existsByUsernameIgnoreCase(username)) {
+            throw BusinessException.conflict("Tên đăng nhập " + username + " đã được sử dụng");
+        }
+        Student student = studentRepository.findByStudentCodeIgnoreCase(code).orElse(null);
+        if (student != null) {
+            if (student.getAccount() != null) {
+                throw BusinessException.conflict("Mã sinh viên " + code + " đã có tài khoản. Hãy đăng nhập hoặc liên hệ ban quản lý");
+            }
+            if (student.getDateOfBirth() == null || !student.getDateOfBirth().equals(req.dateOfBirth())) {
+                throw BusinessException.badRequest("Ngày sinh không khớp với hồ sơ sinh viên " + code + " của nhà trường");
+            }
+            if (student.getStatus() != StudentStatus.ACTIVE) {
+                throw BusinessException.badRequest("Hồ sơ sinh viên " + code + " đã ngừng hoạt động");
+            }
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        Account account = new Account();
+        account.setUsername(username);
+        account.setPasswordHash(passwordEncoder.encode(req.password()));
+        account.setFullName(student != null ? student.getFullName() : req.fullName().trim());
+        account.setRole(AccountRole.STUDENT);
+        account.setStatus(AccountStatus.ACTIVE);
+        account.setCreatedAt(now);
+        accountRepository.save(account);
+        if (student == null) {
+            student = new Student();
+            student.setStudentCode(code);
+            student.setFullName(req.fullName().trim());
+            student.setDateOfBirth(req.dateOfBirth());
+            student.setGender(clean(req.gender()));
+            student.setClassName(clean(req.className()));
+            student.setFaculty(clean(req.faculty()));
+            student.setStatus(StudentStatus.ACTIVE);
+            student.setCreatedAt(now);
+        }
+        student.setPhoneNumber(StringUtils.hasText(req.phoneNumber()) ? req.phoneNumber().trim() : student.getPhoneNumber());
+        student.setEmail(req.email().trim());
+        student.setAccount(account);
+        student.setUpdatedAt(now);
+        studentRepository.save(student);
+    }
+
     @Transactional
     public StudentResponse update(Long id, UpdateRequest req) {
         Student student = studentRepository.findByIdForUpdate(id)
