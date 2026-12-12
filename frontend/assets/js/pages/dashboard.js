@@ -77,7 +77,21 @@
     }
   };
 
-  Http.get('/api/dashboard')
-    .then(d => (user.role === 'student' ? renderStudent : renderStaff)(d))
-    .catch(e => { root.innerHTML = `<div class="alert alert-danger">${UI.esc(e.message)}</div>`; });
+  // Luôn lấy số liệu mới: tải lại khi quay lại tab, khi có thông báo mới và định kỳ 60 giây.
+  let loading = false;
+  const load = async () => {
+    if (loading) return;
+    loading = true;
+    try {
+      const d = await Http.get('/api/dashboard');
+      if (window.Chart) Chart.getChart('chRooms')?.destroy();
+      (user.role === 'student' ? renderStudent : renderStaff)(d);
+    } catch (e) {
+      root.innerHTML = `<div class="alert alert-danger">${UI.esc(e.message)}</div>`;
+    } finally { loading = false; }
+  };
+  load();
+  window.addEventListener('ktx:data-changed', load);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  setInterval(() => { if (!document.hidden) load(); }, 60000);
 })();

@@ -269,3 +269,18 @@ CREATE TABLE approval_requests (
 );
 
 CREATE INDEX idx_approval_requests_status ON approval_requests (status, created_at);
+
+-- Thông báo gửi tới từng tài khoản khi có sự kiện (duyệt, phân công, hóa đơn...). link = trang mở khi bấm vào.
+CREATE TABLE notifications (
+    notification_id  BIGINT AUTO_INCREMENT PRIMARY KEY,
+    account_id       BIGINT       NOT NULL,
+    type             VARCHAR(40)  NOT NULL,
+    title            VARCHAR(200) NOT NULL,
+    message          VARCHAR(500) NULL,
+    link             VARCHAR(255) NULL,
+    is_read          BOOLEAN      NOT NULL DEFAULT FALSE,
+    created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_notifications_account FOREIGN KEY (account_id) REFERENCES accounts (account_id)
+);
+
+CREATE INDEX idx_notifications_account ON notifications (account_id, is_read, created_at);

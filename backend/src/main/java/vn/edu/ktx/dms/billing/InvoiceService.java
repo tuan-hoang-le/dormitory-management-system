@@ -38,6 +38,7 @@ public class InvoiceService {
     private final RoomAssignmentRepository assignmentRepository;
     private final UtilityReadingRepository readingRepository;
     private final CurrentUser currentUser;
+    private final vn.edu.ktx.dms.notification.NotificationService notifications;
     private final StaffScope staffScope;
     private final Clock clock;
 
@@ -165,7 +166,11 @@ public class InvoiceService {
                     addUtilityFee(invoice, reading.get(), chargeFrom, chargeTo, occupants, ym);
                 }
             }
-            created.add(invoiceRepository.save(invoice));
+            Invoice saved = invoiceRepository.save(invoice);
+            created.add(saved);
+            notifications.toStudent(student.getId(), "INVOICE_NEW", "Hóa đơn kỳ " + period,
+                    "Hóa đơn " + saved.getInvoiceCode() + ": " + formatMoney(saved.getTotalAmount()) + " VNĐ, hạn " + dueDate,
+                    "payments.html?id=" + saved.getId());
         }
         if (contracts.isEmpty()) warnings.add("Không có hợp đồng nào cần lập hóa đơn trong kỳ " + period);
         return new GenerateResult(period, created.size(), skipped, new ArrayList<>(warnings),
@@ -242,6 +247,8 @@ public class InvoiceService {
         }
         invoice.setStatus(InvoiceStatus.CANCELLED);
         invoiceRepository.flush();
+        notifications.toStudent(invoice.getStudent().getId(), "INVOICE_CANCELLED", "Hóa đơn đã bị hủy",
+                "Hóa đơn " + invoice.getInvoiceCode() + " kỳ " + invoice.getBillingPeriod() + " đã bị hủy", "payments.html?id=" + invoice.getId());
         return detail(invoice.getId());
     }
 
@@ -279,6 +286,10 @@ public class InvoiceService {
         invoice.getPayments().add(payment);
         invoice.refreshPaymentStatus();
         invoiceRepository.flush();
+        notifications.toStudent(invoice.getStudent().getId(), "PAYMENT_RECORDED", "Đã ghi nhận thanh toán",
+                formatMoney(req.amount()) + " VNĐ cho hóa đơn " + invoice.getInvoiceCode()
+                        + (invoice.getStatus() == InvoiceStatus.PAID ? " — đã thanh toán đủ" : ", còn nợ " + formatMoney(invoice.remainingAmount()) + " VNĐ"),
+                "payments.html?id=" + invoice.getId());
         return detail(invoice.getId());
     }
 

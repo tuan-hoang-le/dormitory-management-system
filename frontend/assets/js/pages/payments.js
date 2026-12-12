@@ -357,6 +357,8 @@
   });
   const payParam = new URLSearchParams(location.search).get('pay');
   if (payParam) openQr(payParam);
+  const focusId = DeepLink.take('id');
+  if (focusId) openDetail(focusId);
   if ($('#fQ')) $('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); loadInvoices(); });
   $('#fPeriod').onchange = e => { state.period = e.target.value; loadInvoices(); };
   $('#fStatus').onchange = e => { state.status = e.target.value; loadInvoices(); };

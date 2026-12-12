@@ -47,6 +47,7 @@ const PERMISSIONS = {
   'approvals.submit':          ['staff'],
   'approvals.review':          ['admin'],
   'accounts.manage':           ['admin'],                   // tài khoản, vai trò, giao tòa cho nhân viên
+  'staff.manage':              ['admin'],                   // quản lý nhân viên: phân tòa, giao việc, khối lượng việc
   'account.changePassword':    ['student', 'staff', 'admin']
 };
 
@@ -59,7 +60,7 @@ const PERMISSION_GROUPS = [
   ['Thu phí', ['invoices.viewOwn', 'invoices.payQr', 'billing.operate', 'billing.editReading', 'invoices.cancel', 'invoices.removeItem', 'invoices.propose']],
   ['Sự cố & yêu cầu', ['requests.submit', 'requests.handle', 'requests.assignOthers']],
   ['Báo cáo', ['reports.operational', 'reports.finance']],
-  ['Quản trị', ['approvals.submit', 'approvals.review', 'accounts.manage', 'account.changePassword']]
+  ['Quản trị', ['approvals.submit', 'approvals.review', 'accounts.manage', 'staff.manage', 'account.changePassword']]
 ];
 
 const PERMISSION_LABELS = {
@@ -93,6 +94,7 @@ const PERMISSION_LABELS = {
   'approvals.submit': 'Gửi, rút đề xuất',
   'approvals.review': 'Duyệt / từ chối đề xuất',
   'accounts.manage': 'Quản lý tài khoản, vai trò, giao tòa cho nhân viên',
+  'staff.manage': 'Quản lý nhân viên: phân tòa, giao việc, theo dõi khối lượng việc',
   'account.changePassword': 'Đổi mật khẩu của mình'
 };
 

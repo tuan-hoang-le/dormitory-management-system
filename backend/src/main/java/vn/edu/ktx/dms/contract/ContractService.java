@@ -37,6 +37,7 @@ public class ContractService {
     private final InvoiceRepository invoiceRepository;
     private final RoomOccupancyService occupancyService;
     private final CurrentUser currentUser;
+    private final vn.edu.ktx.dms.notification.NotificationService notifications;
     private final StaffScope staffScope;
     private final Clock clock;
 
@@ -109,6 +110,8 @@ public class ContractService {
 
         if (assignment.getContract() == null) assignment.setContract(contract);
         record(contract, ContractAction.CREATE, null, describe(contract), "Tạo hợp đồng bản nháp");
+        notifyStudent(contract, "CONTRACT_NEW", "Hợp đồng mới đã được lập",
+                "Hợp đồng " + code + " từ " + req.startDate() + " đến " + req.endDate() + ", chờ hai bên ký");
         return toResponse(contract, assignment.getRoom().getRoomCode());
     }
 
@@ -165,6 +168,7 @@ public class ContractService {
         }
         contract.setSignedAt(LocalDateTime.now(clock));
         record(contract, ContractAction.SIGN, null, null, "Hai bên xác nhận ký kết");
+        notifyStudent(contract, "CONTRACT_SIGNED", "Hợp đồng đã được ký", "Hợp đồng " + contract.getContractCode() + " đã được xác nhận ký");
         if (!contract.getStartDate().isAfter(today)) {
             contract.setStatus(ContractStatus.ACTIVE);
             record(contract, ContractAction.ACTIVATE, ContractStatus.DRAFT.name(), ContractStatus.ACTIVE.name(), "Hợp đồng có hiệu lực");
@@ -190,6 +194,8 @@ public class ContractService {
         LocalDate oldEnd = contract.getEndDate();
         contract.setEndDate(req.newEndDate());
         record(contract, ContractAction.EXTEND, oldEnd.toString(), req.newEndDate().toString(), req.note());
+        notifyStudent(contract, "CONTRACT_EXTENDED", "Hợp đồng được gia hạn",
+                "Hợp đồng " + contract.getContractCode() + " gia hạn đến " + req.newEndDate());
         return toResponse(contract, assignment.getRoom().getRoomCode());
     }
 
@@ -227,6 +233,8 @@ public class ContractService {
                 });
         record(contract, ContractAction.TERMINATE, ContractStatus.ACTIVE.name(), ContractStatus.TERMINATED.name(),
                 date + ": " + req.reason().trim());
+        notifyStudent(contract, "CONTRACT_TERMINATED", "Hợp đồng đã kết thúc",
+                "Hợp đồng " + contract.getContractCode() + " kết thúc ngày " + date + ". Lý do: " + req.reason().trim());
         return toResponse(contract, null);
     }
 
@@ -240,7 +248,12 @@ public class ContractService {
         assignmentRepository.findByContractId(contract.getId()).forEach(a -> a.setContract(null));
         record(contract, ContractAction.CANCEL, ContractStatus.DRAFT.name(), ContractStatus.CANCELLED.name(),
                 req == null ? null : req.reason());
+        notifyStudent(contract, "CONTRACT_CANCELLED", "Hợp đồng nháp đã bị hủy", "Hợp đồng " + contract.getContractCode() + " đã bị hủy");
         return toResponse(contract, currentRoomCode(contract.getStudent().getId()));
+    }
+
+    private void notifyStudent(Contract c, String type, String title, String message) {
+        notifications.toStudent(c.getStudent().getId(), type, title, message, "contracts.html?id=" + c.getId());
     }
 
     @Transactional
@@ -256,6 +269,7 @@ public class ContractService {
         for (Contract c : contractRepository.findByStatusAndEndDateBefore(ContractStatus.ACTIVE, today)) {
             c.setStatus(ContractStatus.EXPIRED);
             record(c, ContractAction.EXPIRE, ContractStatus.ACTIVE.name(), ContractStatus.EXPIRED.name(), "Hết thời hạn hợp đồng");
+            notifyStudent(c, "CONTRACT_EXPIRED", "Hợp đồng đã hết hạn", "Hợp đồng " + c.getContractCode() + " hết hạn ngày " + c.getEndDate());
             changed++;
         }
         return changed;

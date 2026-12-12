@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 public class StudentService {
 
     private final StudentRepository studentRepository;
+    private final vn.edu.ktx.dms.notification.NotificationService notifications;
     private final AccountRepository accountRepository;
     private final RoomAssignmentRepository assignmentRepository;
     private final RoomRegistrationRepository registrationRepository;
@@ -188,6 +189,9 @@ public class StudentService {
         student.setAccount(account);
         student.setUpdatedAt(now);
         studentRepository.save(student);
+        notifications.toAdmins("ACCOUNT_SIGNUP", "Sinh viên mới tạo tài khoản",
+                student.getFullName() + " (" + student.getStudentCode() + ") vừa tự đăng ký tài khoản " + account.getUsername(),
+                "students.html?q=" + student.getStudentCode());
     }
 
     @Transactional

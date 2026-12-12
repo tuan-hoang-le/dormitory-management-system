@@ -6,6 +6,8 @@
   const ACTION = { CONTRACT_TERMINATE: 'Kết thúc hợp đồng', CONTRACT_CANCEL: 'Hủy hợp đồng nháp', INVOICE_CANCEL: 'Hủy hóa đơn' };
   const STATUS = { PENDING: ['Chờ duyệt', 'warning'], APPROVED: ['Đã duyệt', 'success'], REJECTED: ['Từ chối', 'danger'], FAILED: ['Lỗi', 'secondary'] };
   const state = { status: 'PENDING', rows: [] };
+  let focusId = DeepLink.take('id');
+  if (focusId) state.status = '';
 
   root.innerHTML = `
     <div class="alert alert-light border small mb-3"><i class="bi bi-info-circle me-1"></i>${isReviewer
@@ -32,7 +34,7 @@
       if (a.status === 'PENDING' && isReviewer) acts = `<button class="btn btn-sm btn-success" data-act="approve" data-id="${a.id}"><i class="bi bi-check-lg"></i> Duyệt</button>
         <button class="btn btn-sm btn-outline-danger ms-1" data-act="reject" data-id="${a.id}">Từ chối</button>`;
       else if (a.status === 'PENDING' && a.requestedById === user.id) acts = `<button class="btn btn-sm btn-light" data-act="withdraw" data-id="${a.id}" title="Rút đề xuất"><i class="bi bi-arrow-counterclockwise text-danger"></i></button>`;
-      return `<tr>
+      return `<tr data-row-id="${a.id}">
         <td class="small text-nowrap">${UI.datetime(a.createdAt)}</td>
         <td>${UI.esc(ACTION[a.actionType])}${a.terminatedDate ? `<div class="small text-muted">Ngày kết thúc: ${UI.date(a.terminatedDate)}</div>` : ''}</td>
         <td class="fw-semibold">${UI.esc(a.targetLabel)}</td>
@@ -46,7 +48,11 @@
 
   const load = async () => {
     tb.innerHTML = UI.loading(cols);
-    try { state.rows = await Http.get('/api/approvals', { status: state.status }); render(); }
+    try {
+      state.rows = await Http.get('/api/approvals', { status: state.status });
+      render();
+      if (focusId) { DeepLink.highlight(tb, focusId); focusId = null; }
+    }
     catch (e) { tb.innerHTML = UI.errorRow(cols, e.message); }
   };
 

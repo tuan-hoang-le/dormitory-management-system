@@ -37,6 +37,8 @@
 | **Đề xuất**: gửi, rút | — | ✔ | — |
 | Duyệt / từ chối đề xuất | — | — | ✔ |
 | **Tài khoản**, vai trò, giao tòa cho nhân viên | — | — | ✔ |
+| **Quản lý nhân viên**: phân tòa, giao sự cố, xem khối lượng việc | — | — | ✔ |
+| **Thông báo** (chuông cạnh avatar) của chính mình | ✔ | ✔ | ✔ |
 | Đổi mật khẩu của mình | ✔ | ✔ | ✔ |
 
 ## Thực thi ở đâu
@@ -48,7 +50,24 @@ Mỗi quy tắc nằm ở **một** nơi để các chức năng không xung đ�
 3. **Phạm vi tòa** – `security/StaffScope.java`, gọi trong service phòng, phân phòng, hợp đồng, hóa đơn, điện nước, sự cố, báo cáo, tra cứu.
 4. **Chủ sở hữu dữ liệu** – trong từng service (sinh viên chỉ đọc dữ liệu có `studentId` của mình).
 5. **Đề xuất – duyệt** – `approval/ApprovalService.java`: khi duyệt, gọi lại đúng `ContractService.terminate/cancel`, `InvoiceService.cancel`, nên mọi kiểm tra nghiệp vụ (công nợ, trạng thái) vẫn áp dụng; nếu không hợp lệ thì hoàn tác và đề xuất vẫn chờ duyệt.
-6. **Giao diện** – `frontend/assets/js/permissions.js` (hàm `can(...)`) chỉ để ẩn/hiện menu và nút; trang **Quyền của tôi** hiển thị đúng bảng này.
+6. **Giao diện** – `frontend/assets/js/permissions.js` (hàm `can(...)`) chỉ để ẩn/hiện menu và nút. (Trang **Quyền của tôi** đã được ẩn khỏi menu.)
+7. **Thông báo** – `notification/NotificationService.java`, gọi trong đúng giao dịch của nghiệp vụ gốc (nghiệp vụ lỗi thì không có thông báo).
+   Người nhận: sinh viên liên quan; nhân viên phụ trách tòa của phòng (chưa giao tòa = tất cả) + quản trị viên; người gửi đề xuất; người được giao việc.
+   Người thực hiện thao tác không nhận thông báo của chính mình. Mỗi thông báo có `link` tới đúng trang và mục (`?id=`) để mở thẳng.
+
+## Thông báo theo sự kiện
+
+| Sự kiện | Người nhận | Mở tới |
+|---|---|---|
+| Sinh viên gửi đăng ký ở / sự cố | Nhân viên phụ trách tòa + quản trị viên | Đăng ký / Sự cố (đúng mục) |
+| Duyệt / từ chối đăng ký, xếp / chuyển / trả phòng | Sinh viên | Đăng ký & phân phòng |
+| Tiếp nhận, giao, đổi người, cập nhật, hoàn tất, từ chối sự cố | Sinh viên; người được giao | Chi tiết sự cố |
+| Lập, ký, gia hạn, kết thúc, hủy, hết hạn hợp đồng | Sinh viên | Chi tiết hợp đồng |
+| Hóa đơn mới, ghi nhận thanh toán, hủy hóa đơn | Sinh viên | Chi tiết hóa đơn |
+| Nhân viên gửi đề xuất | Quản trị viên | Đề xuất (tô sáng dòng) |
+| Duyệt / từ chối đề xuất | Nhân viên gửi | Đề xuất (tô sáng dòng) |
+| Thay đổi tòa phụ trách | Nhân viên đó | Tổng quan |
+| Sinh viên tự tạo tài khoản | Quản trị viên | Sinh viên (lọc sẵn mã SV) |
 
 ## Bảo mật đăng nhập
 

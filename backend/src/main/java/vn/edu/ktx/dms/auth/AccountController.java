@@ -20,6 +20,7 @@ public class AccountController {
     private final AccountService accountService;
     private final vn.edu.ktx.dms.security.StaffScope staffScope;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final vn.edu.ktx.dms.notification.NotificationService notifications;
 
     public record BuildingsRequest(java.util.List<
             @jakarta.validation.constraints.Pattern(regexp = "^[A-Za-z0-9]{1,20}$", message = "Tên tòa chỉ gồm chữ và số") String> buildings) {
@@ -47,8 +48,15 @@ public class AccountController {
         if (account.role() != AccountRole.STAFF) {
             throw vn.edu.ktx.dms.common.BusinessException.badRequest("Chỉ giao khu phụ trách cho tài khoản nhân viên");
         }
+        java.util.Set<String> before = staffScope.buildingsOf(id);
         staffScope.assign(id, req.buildings());
-        return staffScope.buildingsOf(id);
+        java.util.Set<String> after = staffScope.buildingsOf(id);
+        if (!java.util.Objects.equals(before, after)) {
+            notifications.toAccount(id, "STAFF_BUILDINGS", "Khu phụ trách của bạn đã thay đổi",
+                    after == null ? "Bạn phụ trách tất cả các tòa" : "Bạn phụ trách tòa " + String.join(", ", after),
+                    "dashboard.html");
+        }
+        return after;
     }
 
     @GetMapping

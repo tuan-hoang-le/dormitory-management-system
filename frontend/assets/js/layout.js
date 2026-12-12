@@ -19,8 +19,10 @@ const MENU = [
   { id: 'requests', label: 'Sự cố & yêu cầu', icon: 'bi-tools', href: 'requests.html', perm: ['requests.submit', 'requests.handle'] },
   { id: 'reports', label: 'Thống kê & báo cáo', icon: 'bi-bar-chart-fill', href: 'reports.html', perm: 'reports.operational' },
   { id: 'approvals', label: 'Đề xuất & phê duyệt', icon: 'bi-check2-square', href: 'approvals.html', perm: ['approvals.submit', 'approvals.review'] },
-  { id: 'accounts', label: 'Tài khoản & phân quyền', icon: 'bi-shield-lock-fill', href: 'accounts.html', perm: 'accounts.manage' },
-  { id: 'permissions', label: 'Quyền của tôi', icon: 'bi-person-badge', href: 'permissions.html', perm: 'dashboard.view' }
+  { id: 'staff', label: 'Quản lý nhân viên', icon: 'bi-person-workspace', href: 'staff.html', perm: 'staff.manage' },
+  { id: 'accounts', label: 'Tài khoản & phân quyền', icon: 'bi-shield-lock-fill', href: 'accounts.html', perm: 'accounts.manage' }
+  // Tạm ẩn chức năng "Quyền của tôi" (không dùng nữa):
+  // { id: 'permissions', label: 'Quyền của tôi', icon: 'bi-person-badge', href: 'permissions.html', perm: 'dashboard.view' }
 ];
 const ROLE_NAME = { admin: 'Quản trị viên', staff: 'Nhân viên', student: 'Sinh viên' };
 
@@ -47,6 +49,19 @@ const Layout = {
             <button class="btn btn-light d-lg-none" id="toggleSide"><i class="bi bi-list"></i></button>
             <h1>${UI.esc(title)}</h1>
           </div>
+          <div class="d-flex align-items-center gap-3">
+          <div class="dropdown" id="notif">
+            <button class="btn btn-light notif-btn position-relative" data-bs-toggle="dropdown" data-bs-auto-close="outside" title="Thông báo" aria-label="Thông báo">
+              <i class="bi bi-bell"></i><span class="notif-badge d-none" id="notifBadge"></span>
+            </button>
+            <div class="dropdown-menu dropdown-menu-end notif-menu p-0 shadow">
+              <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
+                <span class="fw-bold">Thông báo</span>
+                <button class="btn btn-link btn-sm p-0 text-decoration-none" id="notifReadAll">Đánh dấu đã đọc tất cả</button>
+              </div>
+              <div class="notif-list" id="notifList"></div>
+            </div>
+          </div>
           <div class="dropdown">
             <a href="#" class="d-flex align-items-center gap-2 text-decoration-none text-dark" data-bs-toggle="dropdown">
               <div class="text-end d-none d-sm-block"><div class="fw-semibold" style="line-height:1">${UI.esc(user.name)}</div>
@@ -54,11 +69,12 @@ const Layout = {
               <div class="avatar">${UI.esc(user.name.trim().split(' ').pop()[0] || '?')}</div>
             </a>
             <ul class="dropdown-menu dropdown-menu-end">
-              <li><a class="dropdown-item" href="permissions.html"><i class="bi bi-person-badge me-2"></i>Quyền của tôi</a></li>
+              <!-- Tạm ẩn "Quyền của tôi": <li><a class="dropdown-item" href="permissions.html"><i class="bi bi-person-badge me-2"></i>Quyền của tôi</a></li> -->
               <li><a class="dropdown-item" href="#" id="btnChangePw"><i class="bi bi-key me-2"></i>Đổi mật khẩu</a></li>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item text-danger" href="#" id="btnLogout"><i class="bi bi-box-arrow-right me-2"></i>Đăng xuất</a></li>
             </ul>
+          </div>
           </div>
         </header>
         <main id="content"></main>
@@ -66,6 +82,7 @@ const Layout = {
     document.getElementById('toggleSide').onclick = () => document.getElementById('sidebar').classList.toggle('open');
     document.getElementById('btnLogout').onclick = e => { e.preventDefault(); Auth.logout(); };
     document.getElementById('btnChangePw').onclick = e => { e.preventDefault(); Layout.changePassword(); };
+    Notifications.init();
     return user;
   },
 
@@ -83,5 +100,122 @@ const Layout = {
         UI.toast('Đã đổi mật khẩu');
       }
     });
+  }
+};
+
+/**
+ * Link sâu từ thông báo: trang đọc tham số (?id=, ?tab=...) đúng một lần rồi xóa khỏi URL,
+ * để các lần tải lại danh sách sau thao tác không mở lại cửa sổ chi tiết.
+ */
+const DeepLink = {
+  params: new URLSearchParams(location.search),
+  take(key) {
+    const v = this.params.get(key);
+    if (v === null) return null;
+    this.params.delete(key);
+    const qs = this.params.toString();
+    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+    return v;
+  },
+  /** Cuộn tới và tô sáng dòng có data-row-id = id. */
+  highlight(container, id) {
+    const row = container.querySelector(`[data-row-id="${CSS.escape(String(id))}"]`);
+    if (!row) return false;
+    row.classList.add('row-flash');
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return true;
+  }
+};
+
+/** Chuông thông báo cạnh avatar: đếm chưa đọc (cập nhật 30 giây/lần), danh sách, bấm để tới đúng chức năng. */
+const Notifications = {
+  unread: null,
+  items: [],
+  ICONS: {
+    REGISTRATION: 'bi-clipboard-check', ASSIGNMENT: 'bi-door-open', CONTRACT: 'bi-file-earmark-text',
+    INVOICE: 'bi-receipt', PAYMENT: 'bi-cash-coin', REQUEST: 'bi-tools', APPROVAL: 'bi-check2-square',
+    STAFF: 'bi-geo-alt', ACCOUNT: 'bi-person-plus'
+  },
+
+  init() {
+    const root = document.getElementById('notif');
+    if (!root) return;
+    root.addEventListener('show.bs.dropdown', () => this.loadList());
+    document.getElementById('notifReadAll').onclick = async () => {
+      try { await Http.post('/api/notifications/read-all'); this.items.forEach(i => { i.read = true; }); this.setCount(0); this.render(); }
+      catch (e) { UI.toast(e.message, 'error'); }
+    };
+    document.getElementById('notifList').onclick = e => {
+      const a = e.target.closest('[data-nid]');
+      if (!a) return;
+      e.preventDefault();
+      this.open(this.items.find(i => i.id == a.dataset.nid));
+    };
+    this.refreshCount();
+    setInterval(() => { if (!document.hidden) this.refreshCount(); }, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refreshCount(); });
+  },
+
+  async refreshCount() {
+    try { this.setCount((await Http.get('/api/notifications/unread-count')).unread); } catch (e) { /* mất kết nối tạm thời: thử lại lần sau */ }
+  },
+
+  setCount(n) {
+    const prev = this.unread;
+    this.unread = n;
+    const badge = document.getElementById('notifBadge');
+    if (badge) {
+      badge.textContent = n > 99 ? '99+' : n;
+      badge.classList.toggle('d-none', !n);
+    }
+    if (prev !== null && n > prev) {
+      UI.toast(`Bạn có ${n - prev} thông báo mới`, 'info');
+      // Trang đang mở (ví dụ Tổng quan) có thể tải lại số liệu.
+      window.dispatchEvent(new CustomEvent('ktx:data-changed'));
+    }
+  },
+
+  async loadList() {
+    const list = document.getElementById('notifList');
+    list.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm"></span></div>';
+    try {
+      const d = await Http.get('/api/notifications', { limit: 30 });
+      this.items = d.items;
+      this.unread = d.unread;
+      this.setCount(d.unread);
+      this.render();
+    } catch (e) {
+      list.innerHTML = `<div class="text-danger small p-3">${UI.esc(e.message)}</div>`;
+    }
+  },
+
+  render() {
+    const list = document.getElementById('notifList');
+    list.innerHTML = this.items.map(n => `
+      <a href="${UI.esc(n.link || '#')}" class="notif-item ${n.read ? '' : 'unread'}" data-nid="${n.id}">
+        <div class="ni-icon"><i class="bi ${this.ICONS[n.type.split('_')[0]] || 'bi-bell'}"></i></div>
+        <div class="flex-grow-1 min-w-0">
+          <div class="ni-title">${UI.esc(n.title)}</div>
+          ${n.message ? `<div class="ni-msg">${UI.esc(n.message)}</div>` : ''}
+          <div class="ni-time">${this.ago(n.createdAt)}</div>
+        </div>
+        ${n.read ? '' : '<span class="ni-dot"></span>'}
+      </a>`).join('') || '<div class="text-center text-muted small py-4"><i class="bi bi-bell-slash d-block fs-4 mb-1"></i>Chưa có thông báo nào</div>';
+  },
+
+  async open(n) {
+    if (!n) return;
+    if (!n.read) { try { await Http.post(`/api/notifications/${n.id}/read`); } catch (e) { } }
+    if (n.link) location.href = n.link;
+    else { n.read = true; this.render(); this.refreshCount(); }
+  },
+
+  ago(iso) {
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 60) return 'Vừa xong';
+    if (s < 3600) return `${Math.floor(s / 60)} phút trước`;
+    if (s < 86400) return `${Math.floor(s / 3600)} giờ trước`;
+    if (s < 7 * 86400) return `${Math.floor(s / 86400)} ngày trước`;
+    return UI.datetime(iso);
   }
 };

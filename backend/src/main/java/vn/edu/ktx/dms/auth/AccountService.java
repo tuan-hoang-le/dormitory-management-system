@@ -36,6 +36,7 @@ public class AccountService {
     private final MaintenanceRequestHistoryRepository maintenanceHistoryRepository;
     private final PasswordEncoder passwordEncoder;
     private final CurrentUser currentUser;
+    private final vn.edu.ktx.dms.notification.NotificationService notifications;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -166,6 +167,7 @@ public class AccountService {
             return new DeleteResult(account.getId(), account.getUsername(), false, AccountStatus.LOCKED,
                     "Tài khoản đã phát sinh dữ liệu nghiệp vụ nên không xóa vĩnh viễn mà chuyển sang trạng thái khóa (LOCKED)");
         }
+        notifications.deleteForAccount(id);
         accountRepository.delete(account);
         return new DeleteResult(id, account.getUsername(), true, null, "Đã xóa tài khoản thành công");
     }

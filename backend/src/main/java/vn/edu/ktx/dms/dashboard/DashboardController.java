@@ -11,7 +11,9 @@ public class DashboardController {
     private final DashboardService dashboardService;
 
     @GetMapping("/api/dashboard")
-    public Object dashboard() {
-        return dashboardService.dashboard();
+    public org.springframework.http.ResponseEntity<Object> dashboard() {
+        return org.springframework.http.ResponseEntity.ok()
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(dashboardService.dashboard());
     }
 }

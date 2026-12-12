@@ -8,6 +8,7 @@
   const proposeOnly = !can('contracts.terminate') && can('contracts.propose');
   const root = document.getElementById('content');
   const state = { q: '', status: '', expiring: false, rows: [] };
+  let focusId = DeepLink.take('id');
 
   root.innerHTML = `
     <div class="alert alert-warning d-none" id="expAlert"></div>
@@ -71,6 +72,7 @@
     try {
       state.rows = await Http.get('/api/contracts', { q: state.q, status: state.status, expiring: state.expiring });
       render();
+      if (focusId) { const id = focusId; focusId = null; openDetail(find(id) || { id, contractCode: '' }); }
       if (isStaff && !state.expiring && !state.status && !state.q) {
         const exp = state.rows.filter(c => c.expiringSoon);
         const follow = state.rows.filter(c => c.needsFollowUp);

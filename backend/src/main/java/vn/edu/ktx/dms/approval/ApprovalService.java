@@ -37,6 +37,7 @@ public class ApprovalService {
     private final ContractService contractService;
     private final InvoiceService invoiceService;
     private final CurrentUser currentUser;
+    private final vn.edu.ktx.dms.notification.NotificationService notifications;
     private final StaffScope staffScope;
     private final Clock clock;
 
@@ -92,7 +93,11 @@ public class ApprovalService {
         a.setStatus(ApprovalStatus.PENDING);
         a.setRequestedBy(currentUser.accountRef());
         a.setCreatedAt(LocalDateTime.now(clock));
-        return toResponse(approvalRepository.save(a));
+        ApprovalRequest saved = approvalRepository.save(a);
+        notifications.toAdmins("APPROVAL_NEW", "Đề xuất mới chờ duyệt",
+                currentUser.get().fullName() + " đề xuất " + actionLabel(saved.getActionType()).toLowerCase() + ": " + saved.getTargetLabel(),
+                "approvals.html?id=" + saved.getId());
+        return toResponse(saved);
     }
 
     /** Duyệt và thực hiện ngay. Nếu nghiệp vụ gốc từ chối (ví dụ sinh viên còn nợ), toàn bộ được hoàn tác và đề xuất vẫn chờ duyệt. */
@@ -130,6 +135,11 @@ public class ApprovalService {
         a.setReviewedBy(currentUser.accountRef());
         a.setReviewNote(req == null || !StringUtils.hasText(req.note()) ? null : req.note().trim());
         a.setReviewedAt(LocalDateTime.now(clock));
+        boolean ok = status == ApprovalStatus.APPROVED;
+        notifications.toAccount(a.getRequestedBy().getId(), ok ? "APPROVAL_APPROVED" : "APPROVAL_REJECTED",
+                (ok ? "Đề xuất đã được duyệt: " : "Đề xuất bị từ chối: ") + actionLabel(a.getActionType()).toLowerCase(),
+                a.getTargetLabel() + (a.getReviewNote() == null ? "" : ". Ghi chú: " + a.getReviewNote()),
+                "approvals.html?id=" + a.getId());
         return toResponse(a);
     }
 
@@ -138,6 +148,14 @@ public class ApprovalService {
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy đề xuất"));
         if (a.getStatus() != ApprovalStatus.PENDING) throw BusinessException.badRequest("Đề xuất đã được xử lý");
         return a;
+    }
+
+    private static String actionLabel(ApprovalAction action) {
+        return switch (action) {
+            case CONTRACT_TERMINATE -> "Kết thúc hợp đồng";
+            case CONTRACT_CANCEL -> "Hủy hợp đồng nháp";
+            case INVOICE_CANCEL -> "Hủy hóa đơn";
+        };
     }
 
     private static String shorten(String s, int max) {

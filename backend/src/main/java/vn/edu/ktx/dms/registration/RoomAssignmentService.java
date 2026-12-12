@@ -29,6 +29,7 @@ public class RoomAssignmentService {
     private final RoomRepository roomRepository;
     private final RoomOccupancyService occupancyService;
     private final CurrentUser currentUser;
+    private final vn.edu.ktx.dms.notification.NotificationService notifications;
     private final StaffScope staffScope;
     private final Clock clock;
 
@@ -67,6 +68,8 @@ public class RoomAssignmentService {
                 saved.setRegistrationId(reg.getId());
             }
         }
+        notifications.toStudent(req.studentId(), "ASSIGNMENT_NEW", "Bạn đã được xếp phòng",
+                "Phòng " + saved.getRoom().getRoomCode() + " từ ngày " + saved.getStartDate(), "registrations.html?tab=assignments");
         return toResponse(saved);
     }
 
@@ -154,6 +157,9 @@ public class RoomAssignmentService {
         RoomAssignment saved = assignmentRepository.saveAndFlush(next);
         occupancyService.refreshStatus(oldRoom);
         occupancyService.refreshStatus(newRoom);
+        notifications.toStudent(student.getId(), "ASSIGNMENT_TRANSFER", "Bạn được chuyển phòng",
+                "Từ phòng " + oldRoom.getRoomCode() + " sang phòng " + newRoom.getRoomCode() + " từ ngày " + transferDate,
+                "registrations.html?tab=assignments");
         return toResponse(saved);
     }
 
@@ -178,6 +184,8 @@ public class RoomAssignmentService {
         }
         assignmentRepository.saveAndFlush(current);
         occupancyService.refreshStatus(room);
+        notifications.toStudent(student.getId(), "ASSIGNMENT_END", "Đã ghi nhận trả phòng",
+                "Phòng " + room.getRoomCode() + ", ngày trả " + endDate, "registrations.html?tab=assignments");
         return toResponse(current);
     }
 
