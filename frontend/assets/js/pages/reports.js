@@ -1,5 +1,7 @@
 (() => {
-  if (!Layout.mount('reports', 'Thống kê & báo cáo')) return;
+  const user = Layout.mount('reports', 'Thống kê & báo cáo');
+  if (!user) return;
+  const isAdmin = user.role === 'admin';
   const root = document.getElementById('content');
   const charts = {};
   const shiftPeriod = (p, n) => { const [y, m] = p.split('-').map(Number); const t = y * 12 + (m - 1) + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
@@ -20,7 +22,7 @@
       <ul class="nav nav-pills gap-2">
         <li class="nav-item"><button class="nav-link active" data-tab="students"><i class="bi bi-people me-1"></i>Sinh viên</button></li>
         <li class="nav-item"><button class="nav-link" data-tab="rooms"><i class="bi bi-door-open me-1"></i>Sử dụng phòng</button></li>
-        <li class="nav-item"><button class="nav-link" data-tab="finance"><i class="bi bi-graph-up-arrow me-1"></i>Doanh thu & công nợ</button></li>
+        ${isAdmin ? '<li class="nav-item"><button class="nav-link" data-tab="finance"><i class="bi bi-graph-up-arrow me-1"></i>Doanh thu & công nợ</button></li>' : ''}
         <li class="nav-item"><button class="nav-link" data-tab="available"><i class="bi bi-door-closed me-1"></i>Phòng còn chỗ</button></li>
       </ul>
       <div class="d-flex gap-2">

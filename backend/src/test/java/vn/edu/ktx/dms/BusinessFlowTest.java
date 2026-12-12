@@ -100,11 +100,11 @@ class BusinessFlowTest {
                 .andExpect(jsonPath("$.history[-1].action").value("EXTEND"))
                 .andExpect(jsonPath("$.history[-1].oldValue").value("2026-12-31"));
 
-        mvc.perform(json(post("/api/contracts/3/terminate"), "{\"terminatedDate\":\"2026-12-06\",\"reason\":\"Ra trường\"}").with(STAFF))
+        mvc.perform(json(post("/api/contracts/3/terminate"), "{\"terminatedDate\":\"2026-12-06\",\"reason\":\"Ra trường\"}").with(ADMIN))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("còn nợ")));
 
-        mvc.perform(json(post("/api/contracts/5/cancel"), "{\"reason\":\"Không ký\"}").with(STAFF))
+        mvc.perform(json(post("/api/contracts/5/cancel"), "{\"reason\":\"Không ký\"}").with(ADMIN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
     }
@@ -113,7 +113,7 @@ class BusinessFlowTest {
     void terminatingPaidContractEndsAssignmentAndUpdatesRoom() throws Exception {
         mvc.perform(json(post("/api/invoices/6/payments"), "{\"amount\":780000,\"paymentMethod\":\"CASH\"}").with(STAFF))
                 .andExpect(jsonPath("$.invoice.status").value("PAID"));
-        mvc.perform(json(post("/api/contracts/3/terminate"), "{\"terminatedDate\":\"2026-12-06\",\"reason\":\"Ra trường\"}").with(STAFF))
+        mvc.perform(json(post("/api/contracts/3/terminate"), "{\"terminatedDate\":\"2026-12-06\",\"reason\":\"Ra trường\"}").with(ADMIN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("TERMINATED"));
         mvc.perform(get("/api/reports/available-rooms").with(STAFF))
@@ -169,7 +169,7 @@ class BusinessFlowTest {
 
         mvc.perform(json(post("/api/invoices/6/items"), "{\"description\":\"Phí gửi xe\",\"amount\":50000}").with(STAFF))
                 .andExpect(jsonPath("$.invoice.totalAmount").value(830000));
-        mvc.perform(post("/api/invoices/5/cancel").with(STAFF)).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/invoices/5/cancel").with(ADMIN)).andExpect(status().isBadRequest());
     }
 
     @Test
@@ -185,7 +185,7 @@ class BusinessFlowTest {
         mvc.perform(json(post("/api/maintenance-requests"), "{\"title\":\"\",\"category\":\"OTHER\",\"description\":\"x\"}").with(SV001))
                 .andExpect(status().isBadRequest());
 
-        mvc.perform(json(post("/api/maintenance-requests/" + id + "/accept"), "{\"priority\":\"HIGH\",\"assignedTo\":3}").with(STAFF))
+        mvc.perform(json(post("/api/maintenance-requests/" + id + "/accept"), "{\"priority\":\"HIGH\",\"assignedTo\":3}").with(ADMIN))
                 .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$.assignedToName").value("Trần Văn Kỹ"));
         mvc.perform(json(post("/api/maintenance-requests/" + id + "/progress"), "{\"note\":\"Đang xem\"}").with(STAFF))
@@ -220,7 +220,7 @@ class BusinessFlowTest {
                 .andExpect(jsonPath("$.utilizationRate").value(25.0));
         mvc.perform(get("/api/reports/available-rooms").with(STAFF))
                 .andExpect(jsonPath("$[*].roomCode", contains("A101", "A102", "B201", "C301")));
-        mvc.perform(get("/api/reports/finance").param("from", "2026-10").param("to", "2026-11").with(STAFF))
+        mvc.perform(get("/api/reports/finance").param("from", "2026-10").param("to", "2026-11").with(ADMIN))
                 .andExpect(jsonPath("$.totalInvoiced").value(4480000))
                 .andExpect(jsonPath("$.paidOnInvoices").value(3320000))
                 .andExpect(jsonPath("$.outstanding").value(1160000))
@@ -230,7 +230,7 @@ class BusinessFlowTest {
 
     @Test
     void cancelledInvoiceCanBeReissued() throws Exception {
-        mvc.perform(post("/api/invoices/6/cancel").with(STAFF))
+        mvc.perform(post("/api/invoices/6/cancel").with(ADMIN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.invoice.status").value("CANCELLED"));
         mvc.perform(json(post("/api/invoices/generate"), "{\"billingPeriod\":\"2026-11\"}").with(STAFF))
@@ -274,5 +274,45 @@ class BusinessFlowTest {
         mvc.perform(get("/api/invoices").param("q", "HD2026-0003").with(STAFF))
                 .andExpect(jsonPath("$[*].studentCode", everyItem(is("SV003"))))
                 .andExpect(jsonPath("$", hasSize(2)));
+    }
+
+    @Test
+    void staffCannotPerformAdminOnlyActions() throws Exception {
+        // Hợp đồng: kết thúc sớm, hủy bản nháp, sửa tiền phòng hợp đồng đang hiệu lực
+        mvc.perform(json(post("/api/contracts/3/terminate"), "{\"terminatedDate\":\"2026-12-06\",\"reason\":\"x\"}").with(STAFF))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(post("/api/contracts/5/cancel"), "{\"reason\":\"x\"}").with(STAFF))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(put("/api/contracts/3"), "{\"monthlyFee\":700000}").with(STAFF))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(put("/api/contracts/3"), "{\"monthlyFee\":700000}").with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.monthlyFee").value(700000));
+
+        // Thu phí: hủy hóa đơn, xóa khoản phí, sửa chỉ số đã nhập
+        mvc.perform(post("/api/invoices/6/cancel").with(STAFF)).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/invoices/6/items/1").with(STAFF)).andExpect(status().isForbidden());
+        String reading = "{\"roomId\":1,\"utilityType\":\"ELECTRICITY\",\"billingPeriod\":\"2026-12\",\"currentIndex\":1400,\"unitPrice\":2000}";
+        mvc.perform(json(post("/api/utility-readings"), reading).with(STAFF)).andExpect(status().isOk());
+        mvc.perform(json(post("/api/utility-readings"), reading).with(STAFF))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message", containsString("quản trị viên")));
+        mvc.perform(json(post("/api/utility-readings"), reading).with(ADMIN)).andExpect(status().isOk());
+
+        // Sự cố: nhân viên chỉ tự nhận việc, không phân công/đổi người
+        mvc.perform(json(post("/api/maintenance-requests/3/accept"), "{\"priority\":\"LOW\",\"assignedTo\":3}").with(STAFF))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(post("/api/maintenance-requests/3/accept"), "{\"priority\":\"LOW\"}").with(STAFF))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignedToName").value("Nguyễn Thị Lan"));
+        mvc.perform(json(post("/api/maintenance-requests/3/reassign"), "{\"assignedTo\":3}").with(STAFF))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(post("/api/maintenance-requests/3/reassign"), "{\"assignedTo\":3}").with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignedToName").value("Trần Văn Kỹ"));
+
+        // Báo cáo: staff xem được báo cáo vận hành, không xem báo cáo tài chính
+        mvc.perform(get("/api/reports/rooms").with(STAFF)).andExpect(status().isOk());
+        mvc.perform(get("/api/reports/finance").with(STAFF)).andExpect(status().isForbidden());
     }
 }

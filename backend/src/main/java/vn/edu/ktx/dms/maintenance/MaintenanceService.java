@@ -100,6 +100,10 @@ public class MaintenanceService {
     public RequestResponse accept(Long id, AcceptRequest req) {
         MaintenanceRequest request = lock(id);
         requireStatus(request, RequestStatus.PENDING, "Chỉ tiếp nhận được yêu cầu đang chờ tiếp nhận");
+        AccountPrincipal user = currentUser.get();
+        if (!user.isAdmin() && req.assignedTo() != null && !req.assignedTo().equals(user.accountId())) {
+            throw BusinessException.forbidden("Nhân viên chỉ được tiếp nhận yêu cầu cho chính mình; phân công cho người khác do quản trị viên thực hiện");
+        }
         Account assignee = req.assignedTo() == null ? currentUser.accountRef() : loadStaff(req.assignedTo());
         request.setPriority(req.priority());
         request.setAssignedTo(assignee);

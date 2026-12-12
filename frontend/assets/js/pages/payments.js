@@ -2,6 +2,7 @@
   const user = Layout.mount('payments', 'Quản lý thu phí');
   if (!user) return;
   const isStaff = user.role !== 'student';
+  const isAdmin = user.role === 'admin';
   const root = document.getElementById('content');
   const state = { status: '', period: '', q: '', overdue: false, invoices: [], readingPeriod: UI.currentPeriod() };
 
@@ -68,7 +69,7 @@
     let html = `<button class="btn btn-sm btn-light" data-act="view" data-id="${i.id}" title="Chi tiết"><i class="bi bi-eye text-primary"></i></button>`;
     if (!isStaff) return html;
     if (i.status !== 'CANCELLED' && Number(i.remainingAmount) > 0) html += `<button class="btn btn-sm btn-success ms-1" data-act="pay" data-id="${i.id}">Thu tiền</button>`;
-    if (i.status === 'UNPAID' && Number(i.paidAmount) === 0) html += `<button class="btn btn-sm btn-light ms-1" data-act="cancel" data-id="${i.id}" title="Hủy hóa đơn"><i class="bi bi-x-circle text-danger"></i></button>`;
+    if (isAdmin && i.status === 'UNPAID' && Number(i.paidAmount) === 0) html += `<button class="btn btn-sm btn-light ms-1" data-act="cancel" data-id="${i.id}" title="Hủy hóa đơn"><i class="bi bi-x-circle text-danger"></i></button>`;
     return html;
   };
 
@@ -108,7 +109,7 @@
         <thead><tr><th>Khoản phí</th><th>Diễn giải</th><th class="text-end">SL</th><th class="text-end">Đơn giá</th><th class="text-end">Thành tiền</th>${editable ? '<th></th>' : ''}</tr></thead>
         <tbody>${d.items.map(it => `<tr><td>${UI.badge('fee', it.feeType)}</td><td class="small">${UI.esc(it.description)}</td>
           <td class="text-end">${UI.num(it.quantity)}</td><td class="text-end">${UI.money(it.unitPrice)}</td><td class="text-end">${UI.money(it.amount)}</td>
-          ${editable ? `<td class="text-end">${it.feeType === 'OTHER' ? `<button type="button" class="btn btn-sm btn-light" data-del-item="${it.id}"><i class="bi bi-trash text-danger"></i></button>` : ''}</td>` : ''}</tr>`).join('')}</tbody>
+          ${editable ? `<td class="text-end">${it.feeType === 'OTHER' && isAdmin ? `<button type="button" class="btn btn-sm btn-light" data-del-item="${it.id}"><i class="bi bi-trash text-danger"></i></button>` : ''}</td>` : ''}</tr>`).join('')}</tbody>
         <tfoot>
           <tr><th colspan="4" class="text-end">Tổng cộng</th><th class="text-end">${UI.money(i.totalAmount)}</th>${editable ? '<th></th>' : ''}</tr>
           <tr><td colspan="4" class="text-end">Đã thanh toán</td><td class="text-end">${UI.money(i.paidAmount)}</td>${editable ? '<td></td>' : ''}</tr>

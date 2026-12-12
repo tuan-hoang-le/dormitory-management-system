@@ -85,6 +85,10 @@ public class UtilityReadingService {
         UtilityReading reading = readingRepository
                 .findByRoomIdAndUtilityTypeAndBillingPeriod(room.getId(), req.utilityType(), period)
                 .orElse(null);
+        if (reading != null && !currentUser.get().isAdmin()) {
+            throw BusinessException.forbidden("Phòng " + room.getRoomCode() + " đã có chỉ số kỳ " + period
+                    + ". Chỉ quản trị viên mới được sửa chỉ số đã nhập");
+        }
         if (reading == null) {
             reading = new UtilityReading();
             reading.setRoom(room);
