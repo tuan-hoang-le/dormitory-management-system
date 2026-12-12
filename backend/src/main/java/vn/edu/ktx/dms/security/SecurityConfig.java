@@ -14,6 +14,9 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 
@@ -54,11 +57,14 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/maintenance-requests", "/api/maintenance-requests/*/cancel").hasRole(STUDENT)
                         .requestMatchers(HttpMethod.POST, "/api/maintenance-requests/**").hasAnyRole(STAFF, ADMIN)
                         .requestMatchers("/api/lookups/my-residence").hasRole(STUDENT)
+                        .requestMatchers("/api/approvals/**").hasAnyRole(STAFF, ADMIN)
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, e) -> writeJson(res, HttpServletResponse.SC_UNAUTHORIZED, "Bạn cần đăng nhập"))
                         .accessDeniedHandler((req, res, e) -> writeJson(res, HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền thực hiện thao tác này")))
+                .addFilterBefore(sessionAccountGuard(), AuthorizationFilter.class)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable);
@@ -81,6 +87,30 @@ public class SecurityConfig {
         provider.setUserDetailsService(userDetailsService);
         provider.setPasswordEncoder(encoder);
         return new ProviderManager(provider);
+    }
+
+    /**
+     * Cookie phiên dùng chung cho mọi tab của trình duyệt. Nếu tab này hiển thị tài khoản A
+     * (header X-Account-Id) nhưng phiên đã bị tab khác đổi sang tài khoản B, từ chối request
+     * để tab A không hiển thị dữ liệu của B.
+     */
+    private static OncePerRequestFilter sessionAccountGuard() {
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest req, HttpServletResponse res,
+                                            jakarta.servlet.FilterChain chain) throws jakarta.servlet.ServletException, java.io.IOException {
+                String expected = req.getHeader("X-Account-Id");
+                var auth = SecurityContextHolder.getContext().getAuthentication();
+                if (expected != null && !expected.isBlank() && auth != null
+                        && auth.getPrincipal() instanceof AccountPrincipal principal
+                        && !expected.equals(String.valueOf(principal.accountId()))) {
+                    writeJson(res, HttpServletResponse.SC_UNAUTHORIZED,
+                            "Phiên đăng nhập đã chuyển sang tài khoản khác ở tab khác, vui lòng đăng nhập lại");
+                    return;
+                }
+                chain.doFilter(req, res);
+            }
+        };
     }
 
     private static void writeJson(HttpServletResponse res, int status, String message) throws java.io.IOException {

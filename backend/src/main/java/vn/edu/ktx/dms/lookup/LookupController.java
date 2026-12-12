@@ -13,6 +13,7 @@ import vn.edu.ktx.dms.repository.RoomRepository;
 import vn.edu.ktx.dms.repository.StudentRepository;
 import vn.edu.ktx.dms.room.RoomOccupancyService;
 import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.StaffScope;
 
 import java.time.LocalDate;
 import java.util.Comparator;
@@ -31,6 +32,7 @@ public class LookupController {
     private final RoomAssignmentRepository assignmentRepository;
     private final RoomOccupancyService occupancyService;
     private final CurrentUser currentUser;
+    private final StaffScope staffScope;
 
     public record StudentOption(Long id, String studentCode, String fullName, String status, Long roomId, String roomCode) {
     }
@@ -67,7 +69,9 @@ public class LookupController {
     @Transactional(readOnly = true)
     public List<RoomOption> rooms() {
         Map<Long, Long> occupancy = occupancyService.activeCountByRoom();
+        java.util.Set<String> scope = staffScope.buildings();
         return roomRepository.findAll().stream()
+                .filter(r -> StaffScope.allows(scope, r))
                 .sorted(Comparator.comparing(Room::getRoomCode))
                 .map(r -> new RoomOption(r.getId(), r.getRoomCode(), r.getRoomType(), r.getFloorNumber(), r.getCapacity(),
                         occupancy.getOrDefault(r.getId(), 0L), r.getStatus()))

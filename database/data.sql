@@ -15,12 +15,12 @@ INSERT INTO students (student_code, full_name, date_of_birth, gender, phone_numb
 ('SV005', 'Võ Thu Hà',      '2004-09-09', 'Nữ',  '0945678901', 'ha@student.edu.vn',    'NN01',   'Ngoại ngữ', 'Nghệ An',    'ACTIVE', 7,    '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
 ('SV006', 'Đỗ Minh Khôi',   '2003-05-17', 'Nam', '0956789012', 'khoi@student.edu.vn',  'CNTT01', 'CNTT',      'Bắc Ninh',   'ACTIVE', NULL, '2025-08-20 08:00:00', '2026-07-01 08:00:00');
 
-INSERT INTO rooms (room_code, room_name, room_type, floor_number, capacity, status, description, created_at, updated_at) VALUES
-('A101', 'Phòng A101', 'Tiêu chuẩn 4 người', 1, 4, 'OCCUPIED',    'Tòa A, có điều hòa',           '2025-08-01 08:00:00', '2026-09-01 08:00:00'),
-('A102', 'Phòng A102', 'Tiêu chuẩn 4 người', 1, 4, 'EMPTY',       'Tòa A, có điều hòa',           '2025-08-01 08:00:00', '2026-07-01 08:00:00'),
-('B201', 'Phòng B201', 'Tiêu chuẩn 6 người', 2, 6, 'OCCUPIED',    'Tòa B, quạt trần',             '2025-08-01 08:00:00', '2026-09-01 08:00:00'),
-('B202', 'Phòng B202', 'Tiêu chuẩn 6 người', 2, 6, 'MAINTENANCE', 'Tòa B, đang sửa hệ thống nước', '2025-08-01 08:00:00', '2026-11-10 08:00:00'),
-('C301', 'Phòng C301', 'Phòng đôi',          3, 2, 'EMPTY',       'Tòa C, phòng đôi có ban công', '2025-08-01 08:00:00', '2025-08-01 08:00:00');
+INSERT INTO rooms (room_code, room_name, building, room_type, floor_number, capacity, status, description, created_at, updated_at) VALUES
+('A101', 'Phòng A101', 'A', 'Tiêu chuẩn 4 người', 1, 4, 'OCCUPIED',    'Tòa A, có điều hòa',           '2025-08-01 08:00:00', '2026-09-01 08:00:00'),
+('A102', 'Phòng A102', 'A', 'Tiêu chuẩn 4 người', 1, 4, 'EMPTY',       'Tòa A, có điều hòa',           '2025-08-01 08:00:00', '2026-07-01 08:00:00'),
+('B201', 'Phòng B201', 'B', 'Tiêu chuẩn 6 người', 2, 6, 'OCCUPIED',    'Tòa B, quạt trần',             '2025-08-01 08:00:00', '2026-09-01 08:00:00'),
+('B202', 'Phòng B202', 'B', 'Tiêu chuẩn 6 người', 2, 6, 'MAINTENANCE', 'Tòa B, đang sửa hệ thống nước', '2025-08-01 08:00:00', '2026-11-10 08:00:00'),
+('C301', 'Phòng C301', 'C', 'Phòng đôi',          3, 2, 'EMPTY',       'Tòa C, phòng đôi có ban công', '2025-08-01 08:00:00', '2025-08-01 08:00:00');
 
 INSERT INTO contracts (contract_code, student_id, start_date, end_date, signed_at, monthly_fee, status, terminated_at, terminated_reason, created_by, created_at, updated_at) VALUES
 ('HD2026-0001', 1, '2026-09-01', '2027-06-30', '2026-08-25 09:00:00', 600000, 'ACTIVE',  NULL, NULL, 2, '2026-08-20 09:00:00', '2026-09-01 00:05:00'),
@@ -115,3 +115,8 @@ INSERT INTO maintenance_request_history (request_id, updated_by, old_status, new
 (2, 2, 'PENDING',     'IN_PROGRESS', 'Tiếp nhận, ưu tiên HIGH, phân công Trần Văn Kỹ',              '2026-11-28 09:00:00'),
 (2, 3, 'IN_PROGRESS', 'IN_PROGRESS', 'Đã khóa van tạm thời, đặt mua vòi mới',                       '2026-11-29 09:00:00'),
 (3, 4, NULL,          'PENDING',     'Sinh viên gửi yêu cầu',                                       '2026-12-04 21:15:00');
+
+-- Nhân viên "staff" phụ trách tòa A và B; "kythuat" không giới hạn (phụ trách tất cả các tòa).
+INSERT INTO staff_buildings (account_id, building) VALUES
+(2, 'A'),
+(2, 'B');

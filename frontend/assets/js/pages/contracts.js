@@ -1,10 +1,14 @@
 (() => {
   const user = Layout.mount('contracts', 'Quản lý hợp đồng');
   if (!user) return;
-  const isStaff = user.role !== 'student';
-  const isAdmin = user.role === 'admin';
+  const isStaff = can('contracts.viewAll');
+  // Quản trị viên kết thúc/hủy trực tiếp; nhân viên gửi đề xuất để quản trị viên duyệt.
+  const canTerminate = can('contracts.terminate') || can('contracts.propose');
+  const canCancel = can('contracts.cancel') || can('contracts.propose');
+  const proposeOnly = !can('contracts.terminate') && can('contracts.propose');
   const root = document.getElementById('content');
   const state = { q: '', status: '', expiring: false, rows: [] };
+  let focusId = DeepLink.take('id');
 
   root.innerHTML = `
     <div class="alert alert-warning d-none" id="expAlert"></div>
@@ -41,10 +45,11 @@
     const b = (act, icon, title, cls = 'text-primary') => `<button class="btn btn-sm btn-light" data-act="${act}" data-id="${c.id}" title="${title}"><i class="bi ${icon} ${cls}"></i></button>`;
     let html = b('view', 'bi-eye', 'Chi tiết');
     if (!isStaff) return html;
-    if (c.status === 'DRAFT' || (c.status === 'ACTIVE' && isAdmin)) html += b('edit', 'bi-pencil-square', 'Chỉnh sửa');
+    if (c.status === 'DRAFT' || (c.status === 'ACTIVE' && can('contracts.editActiveFee'))) html += b('edit', 'bi-pencil-square', 'Chỉnh sửa');
     if (c.status === 'DRAFT' && !c.signedAt) html += b('sign', 'bi-pen', 'Xác nhận ký', 'text-success');
-    if (c.status === 'ACTIVE') html += b('extend', 'bi-calendar-plus', 'Gia hạn', 'text-success') + (isAdmin ? b('terminate', 'bi-x-octagon', 'Kết thúc hợp đồng', 'text-danger') : '');
-    if (c.status === 'DRAFT' && isAdmin) html += b('cancel', 'bi-trash', 'Hủy bản nháp', 'text-danger');
+    if (c.status === 'ACTIVE') html += b('extend', 'bi-calendar-plus', 'Gia hạn', 'text-success');
+    if (c.status === 'ACTIVE' && canTerminate) html += b('terminate', proposeOnly ? 'bi-send' : 'bi-x-octagon', proposeOnly ? 'Đề xuất kết thúc hợp đồng' : 'Kết thúc hợp đồng', 'text-danger');
+    if (c.status === 'DRAFT' && canCancel) html += b('cancel', proposeOnly ? 'bi-send' : 'bi-trash', proposeOnly ? 'Đề xuất hủy bản nháp' : 'Hủy bản nháp', 'text-danger');
     return html;
   };
 
@@ -67,6 +72,7 @@
     try {
       state.rows = await Http.get('/api/contracts', { q: state.q, status: state.status, expiring: state.expiring });
       render();
+      if (focusId) { const id = focusId; focusId = null; openDetail(find(id) || { id, contractCode: '' }); }
       if (isStaff && !state.expiring && !state.status && !state.q) {
         const exp = state.rows.filter(c => c.expiringSoon);
         const follow = state.rows.filter(c => c.needsFollowUp);
@@ -157,14 +163,23 @@
     }
   });
 
+  const proposeNote = '<div class="col-12"><div class="alert alert-info py-2 small mb-0"><i class="bi bi-send me-1"></i>Bạn là nhân viên: yêu cầu sẽ được gửi thành <b>đề xuất</b> và chỉ thực hiện khi quản trị viên duyệt (theo dõi ở trang Đề xuất & phê duyệt).</div></div>';
+  const propose = async (actionType, c, d) => {
+    await Http.post('/api/approvals', { actionType, targetId: c.id, reason: d.reason, terminatedDate: d.terminatedDate || null });
+    UI.toast('Đã gửi đề xuất, chờ quản trị viên duyệt');
+  };
+
   const openTerminate = c => UI.modal({
-    title: `Kết thúc hợp đồng ${c.contractCode}`, submitText: 'Kết thúc hợp đồng', submitClass: 'btn-danger',
+    title: `${proposeOnly ? 'Đề xuất kết thúc' : 'Kết thúc'} hợp đồng ${c.contractCode}`,
+    submitText: proposeOnly ? 'Gửi đề xuất' : 'Kết thúc hợp đồng', submitClass: 'btn-danger',
     body: `<div class="row g-3">
       <div class="col-12"><div class="alert alert-warning py-2 small mb-0">Hệ thống kiểm tra công nợ trước khi kết thúc. Khi kết thúc, sinh viên được ghi nhận trả phòng ${UI.esc(c.roomCode || '')} và số người ở của phòng được cập nhật.</div></div>
       ${UI.field('Ngày kết thúc thực tế', `<input name="terminatedDate" type="date" class="form-control" value="${UI.today()}" min="${c.startDate}" max="${UI.today()}" required>`, 6)}
       ${UI.field('Lý do kết thúc', '<input name="reason" class="form-control" maxlength="500" required>', 6)}
+      ${proposeOnly ? proposeNote : ''}
     </div>`,
     onSubmit: async d => {
+      if (proposeOnly) return propose('CONTRACT_TERMINATE', c, d);
       await Http.post(`/api/contracts/${c.id}/terminate`, d);
       UI.toast('Đã kết thúc hợp đồng');
       load();
@@ -172,9 +187,10 @@
   });
 
   const openCancel = c => UI.modal({
-    title: `Hủy hợp đồng ${c.contractCode}`, submitText: 'Hủy bản nháp', submitClass: 'btn-danger',
-    body: UI.field('Lý do hủy', '<input name="reason" class="form-control" maxlength="500">'),
+    title: `${proposeOnly ? 'Đề xuất hủy' : 'Hủy'} hợp đồng ${c.contractCode}`, submitText: proposeOnly ? 'Gửi đề xuất' : 'Hủy bản nháp', submitClass: 'btn-danger',
+    body: `<div class="row g-3">${UI.field('Lý do hủy', `<input name="reason" class="form-control" maxlength="500" ${proposeOnly ? 'required' : ''}>`)}${proposeOnly ? proposeNote : ''}</div>`,
     onSubmit: async d => {
+      if (proposeOnly) return propose('CONTRACT_CANCEL', c, d);
       await Http.post(`/api/contracts/${c.id}/cancel`, d);
       UI.toast('Đã hủy hợp đồng bản nháp');
       load();

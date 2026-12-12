@@ -1,11 +1,12 @@
 (() => {
   const user = Layout.mount('requests', 'Sự cố & yêu cầu sửa chữa');
   if (!user) return;
-  const isStaff = user.role !== 'student';
-  const isAdmin = user.role === 'admin';
+  const isStaff = can('requests.handle');
+  const isAdmin = can('requests.assignOthers');
   const root = document.getElementById('content');
   const state = { status: '', category: '', q: '', from: '', to: '', mine: false, sort: 'new', rows: [], staff: [], residence: null };
   const PRIORITY_RANK = { HIGH: 3, MEDIUM: 2, LOW: 1 };
+  let focusId = DeepLink.take('id');
 
   root.innerHTML = `
     <div class="alert alert-info d-none" id="residence"></div>
@@ -71,6 +72,7 @@
     try {
       state.rows = await Http.get('/api/maintenance-requests', { status: state.status, category: state.category, q: state.q, from: state.from, to: state.to, mine: state.mine });
       render();
+      if (focusId) { const id = focusId; focusId = null; openDetail(state.rows.find(r => r.id == id) || { id, requestCode: '' }); }
     } catch (e) {
       $('#tbody').innerHTML = UI.errorRow(cols, e.message);
     }

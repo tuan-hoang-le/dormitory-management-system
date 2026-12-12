@@ -118,8 +118,9 @@ const UI = {
     URL.revokeObjectURL(a.href);
   },
 
-  stat(icon, cls, value, label, extra = '') {
-    return `<div class="card-x stat h-100"><div class="ico ${cls}"><i class="bi ${icon}"></i></div><div><div class="num ${extra}">${value}</div><div class="lbl">${label}</div></div></div>`;
+  /** numClass: class CSS cho con số (vd 'fs-5'); sub: dòng phụ (HTML) dưới nhãn. */
+  stat(icon, cls, value, label, numClass = '', sub = '') {
+    return `<div class="card-x stat h-100"><div class="ico ${cls}"><i class="bi ${icon}"></i></div><div><div class="num ${numClass}">${value}</div><div class="lbl">${label}</div>${sub}</div></div>`;
   },
 
   debounce(fn, ms = 300) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }

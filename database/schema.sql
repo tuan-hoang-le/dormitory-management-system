@@ -37,6 +37,7 @@ CREATE TABLE rooms (
     room_id       BIGINT AUTO_INCREMENT PRIMARY KEY,
     room_code     VARCHAR(20)   NOT NULL,
     room_name     VARCHAR(100)  NULL,
+    building      VARCHAR(20)   NOT NULL,
     room_type     VARCHAR(50)   NULL,
     floor_number  INT           NULL,
     capacity      INT           NOT NULL,
@@ -238,3 +239,48 @@ CREATE TABLE maintenance_request_history (
     CONSTRAINT fk_mr_history_request FOREIGN KEY (request_id) REFERENCES maintenance_requests (request_id),
     CONSTRAINT fk_mr_history_account FOREIGN KEY (updated_by) REFERENCES accounts (account_id)
 );
+
+-- Phân khu: tòa nhà mỗi nhân viên phụ trách. Nhân viên không có dòng nào = phụ trách tất cả các tòa.
+CREATE TABLE staff_buildings (
+    account_id  BIGINT      NOT NULL,
+    building    VARCHAR(20) NOT NULL,
+    PRIMARY KEY (account_id, building),
+    CONSTRAINT fk_staff_buildings_account FOREIGN KEY (account_id) REFERENCES accounts (account_id)
+);
+
+-- Đề xuất của nhân viên cho thao tác nhạy cảm, chờ quản trị viên duyệt.
+CREATE TABLE approval_requests (
+    approval_id   BIGINT AUTO_INCREMENT PRIMARY KEY,
+    action_type   VARCHAR(30)   NOT NULL,
+    target_id     BIGINT        NOT NULL,
+    target_label  VARCHAR(100)  NOT NULL,
+    payload       VARCHAR(2000) NULL,
+    reason        VARCHAR(1000) NOT NULL,
+    status        VARCHAR(20)   NOT NULL DEFAULT 'PENDING',
+    requested_by  BIGINT        NOT NULL,
+    reviewed_by   BIGINT        NULL,
+    review_note   VARCHAR(1000) NULL,
+    created_at    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at   DATETIME      NULL,
+    CONSTRAINT ck_approval_action CHECK (action_type IN ('CONTRACT_TERMINATE', 'CONTRACT_CANCEL', 'INVOICE_CANCEL')),
+    CONSTRAINT ck_approval_status CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'FAILED')),
+    CONSTRAINT fk_approval_requested_by FOREIGN KEY (requested_by) REFERENCES accounts (account_id),
+    CONSTRAINT fk_approval_reviewed_by FOREIGN KEY (reviewed_by) REFERENCES accounts (account_id)
+);
+
+CREATE INDEX idx_approval_requests_status ON approval_requests (status, created_at);
+
+-- Thông báo gửi tới từng tài khoản khi có sự kiện (duyệt, phân công, hóa đơn...). link = trang mở khi bấm vào.
+CREATE TABLE notifications (
+    notification_id  BIGINT AUTO_INCREMENT PRIMARY KEY,
+    account_id       BIGINT       NOT NULL,
+    type             VARCHAR(40)  NOT NULL,
+    title            VARCHAR(200) NOT NULL,
+    message          VARCHAR(500) NULL,
+    link             VARCHAR(255) NULL,
+    is_read          BOOLEAN      NOT NULL DEFAULT FALSE,
+    created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_notifications_account FOREIGN KEY (account_id) REFERENCES accounts (account_id)
+);
+
+CREATE INDEX idx_notifications_account ON notifications (account_id, is_read, created_at);

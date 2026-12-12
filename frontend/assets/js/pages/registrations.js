@@ -1,14 +1,15 @@
 (() => {
   const user = Layout.mount('registrations', 'Đăng ký & phân phòng');
   if (!user) return;
-  const isStaff = user.role !== 'student';
+  const isStaff = can('registrations.review');
   const root = document.getElementById('content');
-  const state = { tab: 'registrations', q: '', regStatus: '', asgStatus: '', regs: [], assignments: [] };
+  const state = { tab: DeepLink.take('tab') === 'assignments' ? 'assignments' : 'registrations', q: '', regStatus: '', asgStatus: '', regs: [], assignments: [] };
+  let focusId = DeepLink.take('id');
 
   root.innerHTML = `
     <ul class="nav nav-tabs mb-3" id="tabs">
-      <li class="nav-item"><a class="nav-link active" href="#" data-tab="registrations">Yêu cầu đăng ký</a></li>
-      <li class="nav-item"><a class="nav-link" href="#" data-tab="assignments">${isStaff ? 'Phân phòng & Chuyển phòng' : 'Lịch sử ở của tôi'}</a></li>
+      <li class="nav-item"><a class="nav-link ${state.tab === 'registrations' ? 'active' : ''}" href="#" data-tab="registrations">Yêu cầu đăng ký</a></li>
+      <li class="nav-item"><a class="nav-link ${state.tab === 'assignments' ? 'active' : ''}" href="#" data-tab="assignments">${isStaff ? 'Phân phòng & Chuyển phòng' : 'Lịch sử ở của tôi'}</a></li>
     </ul>
     <div class="card-x" id="panel"></div>`;
 
@@ -38,7 +39,7 @@
       tbody.innerHTML = UI.loading(7);
       try {
         state.regs = await Http.get('/api/registrations', { q: state.q, status: state.regStatus });
-        tbody.innerHTML = state.regs.map(r => `<tr>
+        tbody.innerHTML = state.regs.map(r => `<tr data-row-id="${r.id}">
           <td><div class="fw-semibold">${UI.esc(r.studentName)}</div><div class="small text-muted">${UI.esc(r.studentCode)}${r.className ? ' · ' + UI.esc(r.className) : ''}</div></td>
           <td>${UI.esc(r.preferredRoomCode || 'Không chọn')}</td>
           <td>${r.assignedRoomCode ? `<span class="badge-s b-blue">${UI.esc(r.assignedRoomCode)}</span>` : '—'}</td>
@@ -50,6 +51,7 @@
               <button class="btn btn-sm btn-outline-danger" data-act="reject" data-id="${r.id}">Từ chối</button>` : ''}
             ${!isStaff && r.status === 'PENDING' ? `<button class="btn btn-sm btn-outline-danger" data-act="cancel" data-id="${r.id}">Hủy đơn</button>` : ''}
           </td></tr>`).join('') || UI.empty(7);
+        if (focusId) { DeepLink.highlight(tbody, focusId); focusId = null; }
       } catch (e) { tbody.innerHTML = UI.errorRow(7, e.message); }
     };
 
@@ -238,5 +240,5 @@
     state.tab === 'registrations' ? renderRegistrations() : renderAssignments();
   };
 
-  renderRegistrations();
+  state.tab === 'assignments' ? renderAssignments() : renderRegistrations();
 })();

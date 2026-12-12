@@ -10,6 +10,7 @@ import vn.edu.ktx.dms.maintenance.MaintenanceDtos.*;
 import vn.edu.ktx.dms.repository.*;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.StaffScope;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -30,6 +31,8 @@ public class MaintenanceService {
     private final AccountRepository accountRepository;
     private final RoomAssignmentRepository assignmentRepository;
     private final CurrentUser currentUser;
+    private final vn.edu.ktx.dms.notification.NotificationService notifications;
+    private final StaffScope staffScope;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -40,7 +43,9 @@ public class MaintenanceService {
                 ? requestRepository.findByStudentIdDetailed(currentUser.requireStudentId())
                 : requestRepository.findAllDetailed();
         String q = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        java.util.Set<String> scope = staffScope.buildings();
         return requests.stream()
+                .filter(r -> StaffScope.allows(scope, r.getRoom()))
                 .filter(r -> status == null || r.getStatus() == status)
                 .filter(r -> category == null || r.getCategory() == category)
                 .filter(r -> from == null || !r.getCreatedAt().toLocalDate().isBefore(from))
@@ -64,6 +69,7 @@ public class MaintenanceService {
         if (user.isStudent() && !request.getStudent().getId().equals(user.studentId())) {
             throw BusinessException.forbidden("Bạn chỉ được xem yêu cầu do chính mình gửi");
         }
+        staffScope.require(request.getRoom());
         List<HistoryResponse> history = historyRepository.findByRequestId(id).stream()
                 .map(h -> new HistoryResponse(h.getId(), h.getUpdatedBy().getFullName(), h.getOldStatus(),
                         h.getNewStatus(), h.getNote(), h.getCreatedAt()))
@@ -93,6 +99,8 @@ public class MaintenanceService {
         request.setStatus(RequestStatus.PENDING);
         requestRepository.save(request);
         record(request, null, RequestStatus.PENDING, "Sinh viên gửi yêu cầu");
+        notifications.toBuildingTeam(request.getRoom().getBuilding(), "REQUEST_NEW", "Sự cố mới: " + request.getTitle(),
+                request.getRequestCode() + " · phòng " + request.getRoom().getRoomCode() + " · " + student.getFullName(), link(request));
         return toResponse(request);
     }
 
@@ -105,12 +113,16 @@ public class MaintenanceService {
             throw BusinessException.forbidden("Nhân viên chỉ được tiếp nhận yêu cầu cho chính mình; phân công cho người khác do quản trị viên thực hiện");
         }
         Account assignee = req.assignedTo() == null ? currentUser.accountRef() : loadStaff(req.assignedTo());
+        requireCovers(assignee, request.getRoom());
         request.setPriority(req.priority());
         request.setAssignedTo(assignee);
         request.setStatus(RequestStatus.IN_PROGRESS);
         String note = "Tiếp nhận, ưu tiên " + req.priority() + ", phân công " + staffName(assignee)
                 + (StringUtils.hasText(req.note()) ? ". " + req.note().trim() : "");
         record(request, RequestStatus.PENDING, RequestStatus.IN_PROGRESS, note);
+        notifyStudent(request, "REQUEST_ACCEPTED", "Yêu cầu đã được tiếp nhận", staffName(assignee) + " phụ trách xử lý");
+        notifications.toAccount(assignee.getId(), "REQUEST_ASSIGNED", "Bạn được giao xử lý sự cố",
+                request.getRequestCode() + " · " + request.getTitle() + " · phòng " + request.getRoom().getRoomCode(), link(request));
         return toResponse(request);
     }
 
@@ -121,6 +133,7 @@ public class MaintenanceService {
         request.setStatus(RequestStatus.REJECTED);
         request.setRejectionReason(req.reason().trim());
         record(request, RequestStatus.PENDING, RequestStatus.REJECTED, req.reason().trim());
+        notifyStudent(request, "REQUEST_REJECTED", "Yêu cầu bị từ chối", "Lý do: " + req.reason().trim());
         return toResponse(request);
     }
 
@@ -131,6 +144,7 @@ public class MaintenanceService {
         requireAssigneeOrAdmin(request);
         record(request, RequestStatus.IN_PROGRESS, RequestStatus.IN_PROGRESS, req.note().trim());
         request.setUpdatedAt(LocalDateTime.now(clock));
+        notifyStudent(request, "REQUEST_PROGRESS", "Cập nhật tiến độ sửa chữa", req.note().trim());
         return toResponse(request);
     }
 
@@ -143,6 +157,7 @@ public class MaintenanceService {
         request.setResolutionNote(req.resolutionNote().trim());
         request.setResolvedAt(LocalDateTime.now(clock));
         record(request, RequestStatus.IN_PROGRESS, RequestStatus.RESOLVED, req.resolutionNote().trim());
+        notifyStudent(request, "REQUEST_RESOLVED", "Sự cố đã được xử lý xong", req.resolutionNote().trim());
         return toResponse(request);
     }
 
@@ -152,11 +167,15 @@ public class MaintenanceService {
         requireStatus(request, RequestStatus.IN_PROGRESS, "Chỉ đổi người phụ trách khi yêu cầu đang xử lý");
         requireAssigneeOrAdmin(request);
         Account assignee = loadStaff(req.assignedTo());
+        requireCovers(assignee, request.getRoom());
         String oldName = staffName(request.getAssignedTo());
         request.setAssignedTo(assignee);
         String note = "Đổi người phụ trách: " + oldName + " → " + staffName(assignee)
                 + (StringUtils.hasText(req.note()) ? ". " + req.note().trim() : "");
         record(request, RequestStatus.IN_PROGRESS, RequestStatus.IN_PROGRESS, note);
+        notifications.toAccount(assignee.getId(), "REQUEST_ASSIGNED", "Bạn được giao xử lý sự cố",
+                request.getRequestCode() + " · " + request.getTitle() + " · phòng " + request.getRoom().getRoomCode(), link(request));
+        notifyStudent(request, "REQUEST_REASSIGNED", "Đổi người phụ trách yêu cầu", staffName(assignee) + " tiếp tục xử lý");
         return toResponse(request);
     }
 
@@ -174,7 +193,9 @@ public class MaintenanceService {
 
     private MaintenanceRequest lock(Long id) {
         requestRepository.findByIdForUpdate(id).orElseThrow(() -> BusinessException.notFound("Không tìm thấy yêu cầu"));
-        return requestRepository.findDetailById(id).orElseThrow();
+        MaintenanceRequest request = requestRepository.findDetailById(id).orElseThrow();
+        staffScope.require(request.getRoom());
+        return request;
     }
 
     private void requireStatus(MaintenanceRequest request, RequestStatus expected, String message) {
@@ -186,6 +207,25 @@ public class MaintenanceService {
         boolean isAssignee = request.getAssignedTo() != null && request.getAssignedTo().getId().equals(user.accountId());
         if (!user.isAdmin() && !isAssignee) {
             throw BusinessException.forbidden("Chỉ nhân viên được phân công hoặc quản trị viên mới được cập nhật yêu cầu này");
+        }
+    }
+
+    private static String link(MaintenanceRequest r) {
+        return "requests.html?id=" + r.getId();
+    }
+
+    private void notifyStudent(MaintenanceRequest r, String type, String title, String message) {
+        notifications.toStudent(r.getStudent().getId(), type, title + " (" + r.getRequestCode() + ")", message, link(r));
+    }
+
+    /** Nhân viên được giao phải phụ trách tòa của phòng (nếu không, họ sẽ không mở được yêu cầu này). */
+    private void requireCovers(Account assignee, Room room) {
+        Account a = accountRepository.findById(assignee.getId()).orElseThrow();
+        if (a.getRole() != AccountRole.STAFF) return;
+        java.util.Set<String> scope = staffScope.buildingsOf(a.getId());
+        if (!StaffScope.allows(scope, room)) {
+            throw BusinessException.badRequest(a.getFullName() + " chỉ phụ trách tòa " + String.join(", ", scope)
+                    + ", không thể giao sự cố ở phòng " + room.getRoomCode() + " (tòa " + room.getBuilding() + ")");
         }
     }
 

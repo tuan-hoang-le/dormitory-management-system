@@ -1,8 +1,9 @@
 (() => {
   const user = Layout.mount('payments', 'Quản lý thu phí');
   if (!user) return;
-  const isStaff = user.role !== 'student';
-  const isAdmin = user.role === 'admin';
+  const isStaff = can('billing.operate');
+  const canCancelDirect = can('invoices.cancel');
+  const canProposeCancel = can('invoices.propose');
   const root = document.getElementById('content');
   const state = { status: '', period: '', q: '', overdue: false, invoices: [], readingPeriod: UI.currentPeriod() };
 
@@ -67,9 +68,12 @@
 
   const invActions = i => {
     let html = `<button class="btn btn-sm btn-light" data-act="view" data-id="${i.id}" title="Chi tiết"><i class="bi bi-eye text-primary"></i></button>`;
+    const payable = i.status !== 'CANCELLED' && Number(i.remainingAmount) > 0;
+    if (payable && can('invoices.payQr')) html += `<button class="btn btn-sm btn-light ms-1" data-act="qr" data-id="${i.id}" title="Mã VietQR chuyển khoản"><i class="bi bi-qr-code text-primary"></i></button>`;
     if (!isStaff) return html;
-    if (i.status !== 'CANCELLED' && Number(i.remainingAmount) > 0) html += `<button class="btn btn-sm btn-success ms-1" data-act="pay" data-id="${i.id}">Thu tiền</button>`;
-    if (isAdmin && i.status === 'UNPAID' && Number(i.paidAmount) === 0) html += `<button class="btn btn-sm btn-light ms-1" data-act="cancel" data-id="${i.id}" title="Hủy hóa đơn"><i class="bi bi-x-circle text-danger"></i></button>`;
+    if (payable) html += `<button class="btn btn-sm btn-success ms-1" data-act="pay" data-id="${i.id}">Thu tiền</button>`;
+    if ((canCancelDirect || canProposeCancel) && i.status === 'UNPAID' && Number(i.paidAmount) === 0)
+      html += `<button class="btn btn-sm btn-light ms-1" data-act="cancel" data-id="${i.id}" title="${canCancelDirect ? 'Hủy hóa đơn' : 'Đề xuất hủy hóa đơn'}"><i class="bi ${canCancelDirect ? 'bi-x-circle' : 'bi-send'} text-danger"></i></button>`;
     return html;
   };
 
@@ -109,7 +113,7 @@
         <thead><tr><th>Khoản phí</th><th>Diễn giải</th><th class="text-end">SL</th><th class="text-end">Đơn giá</th><th class="text-end">Thành tiền</th>${editable ? '<th></th>' : ''}</tr></thead>
         <tbody>${d.items.map(it => `<tr><td>${UI.badge('fee', it.feeType)}</td><td class="small">${UI.esc(it.description)}</td>
           <td class="text-end">${UI.num(it.quantity)}</td><td class="text-end">${UI.money(it.unitPrice)}</td><td class="text-end">${UI.money(it.amount)}</td>
-          ${editable ? `<td class="text-end">${it.feeType === 'OTHER' && isAdmin ? `<button type="button" class="btn btn-sm btn-light" data-del-item="${it.id}"><i class="bi bi-trash text-danger"></i></button>` : ''}</td>` : ''}</tr>`).join('')}</tbody>
+          ${editable ? `<td class="text-end">${it.feeType === 'OTHER' && can('invoices.removeItem') ? `<button type="button" class="btn btn-sm btn-light" data-del-item="${it.id}"><i class="bi bi-trash text-danger"></i></button>` : ''}</td>` : ''}</tr>`).join('')}</tbody>
         <tfoot>
           <tr><th colspan="4" class="text-end">Tổng cộng</th><th class="text-end">${UI.money(i.totalAmount)}</th>${editable ? '<th></th>' : ''}</tr>
           <tr><td colspan="4" class="text-end">Đã thanh toán</td><td class="text-end">${UI.money(i.paidAmount)}</td>${editable ? '<td></td>' : ''}</tr>
@@ -169,11 +173,37 @@
     }
   });
 
-  const openCancel = i => UI.modal({
+  const openCancel = i => canCancelDirect ? UI.modal({
     title: `Hủy hóa đơn ${i.invoiceCode}`, submitText: 'Hủy hóa đơn', submitClass: 'btn-danger',
     body: '<p class="mb-0">Hóa đơn bị hủy sẽ không còn yêu cầu thu phí và không được tính vào doanh thu/công nợ. Tiếp tục?</p>',
     onSubmit: async () => { await Http.post(`/api/invoices/${i.id}/cancel`); UI.toast('Đã hủy hóa đơn'); loadInvoices(); }
+  }) : UI.modal({
+    title: `Đề xuất hủy hóa đơn ${i.invoiceCode}`, submitText: 'Gửi đề xuất', submitClass: 'btn-danger',
+    body: `<div class="alert alert-info py-2 small"><i class="bi bi-send me-1"></i>Hóa đơn chỉ bị hủy khi quản trị viên duyệt đề xuất.</div>
+      ${UI.field('Lý do hủy', '<input name="reason" class="form-control" maxlength="1000" required>')}`,
+    onSubmit: async d => {
+      await Http.post('/api/approvals', { actionType: 'INVOICE_CANCEL', targetId: i.id, reason: d.reason });
+      UI.toast('Đã gửi đề xuất, chờ quản trị viên duyệt');
+    }
   });
+
+  /** Mã VietQR: quét bằng app ngân hàng, số tiền và nội dung (mã hóa đơn) đã điền sẵn. */
+  const openQr = async id => {
+    const m = UI.modal({ title: 'Thanh toán bằng VietQR', body: '<div class="text-center py-4"><span class="spinner-border"></span></div>' });
+    try {
+      const q = await Http.get(`/api/invoices/${id}/payment-qr`);
+      m.setBody(`<div class="text-center">
+        <img src="${UI.esc(q.imageUrl)}" alt="Mã VietQR hóa đơn ${UI.esc(q.invoiceCode)}" class="img-fluid mb-3" style="max-width:280px">
+        <div class="fs-4 fw-bold text-primary">${UI.money(q.amount)}</div></div>
+        <table class="table table-sm mt-3 mb-2">
+          <tr><td class="text-muted">Ngân hàng</td><td class="fw-semibold">${UI.esc(q.bankName)}</td></tr>
+          <tr><td class="text-muted">Số tài khoản</td><td class="fw-semibold">${UI.esc(q.accountNo)}</td></tr>
+          <tr><td class="text-muted">Chủ tài khoản</td><td class="fw-semibold">${UI.esc(q.accountName)}</td></tr>
+          <tr><td class="text-muted">Nội dung</td><td class="fw-semibold">${UI.esc(q.transferContent)}</td></tr>
+        </table>
+        <div class="small text-muted">Mở app ngân hàng → Quét QR. Giữ nguyên nội dung chuyển khoản để ban quản lý đối soát; hóa đơn được cập nhật khi nhân viên xác nhận đã nhận tiền.</div>`);
+    } catch (e) { m.setBody(`<div class="alert alert-danger mb-0">${UI.esc(e.message)}</div>`); }
+  };
 
   const openGenerate = () => UI.modal({
     title: 'Lập hóa đơn theo kỳ', submitText: 'Lập hóa đơn', size: 'modal-lg',
@@ -323,7 +353,12 @@
     if (b.dataset.act === 'view') openDetail(b.dataset.id);
     if (b.dataset.act === 'pay') openPay(findInv(b.dataset.id));
     if (b.dataset.act === 'cancel') openCancel(findInv(b.dataset.id));
+    if (b.dataset.act === 'qr') openQr(b.dataset.id);
   });
+  const payParam = new URLSearchParams(location.search).get('pay');
+  if (payParam) openQr(payParam);
+  const focusId = DeepLink.take('id');
+  if (focusId) openDetail(focusId);
   if ($('#fQ')) $('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); loadInvoices(); });
   $('#fPeriod').onchange = e => { state.period = e.target.value; loadInvoices(); };
   $('#fStatus').onchange = e => { state.status = e.target.value; loadInvoices(); };

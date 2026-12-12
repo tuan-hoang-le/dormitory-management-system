@@ -7,7 +7,7 @@
     return;
   }
 
-  const state = { q: '', status: '', residentsOnly: false, roomId: '', rows: [], rooms: [] };
+  const state = { q: DeepLink.take('q') || '', status: '', residentsOnly: false, roomId: '', rows: [], rooms: [] };
   root.innerHTML = `
     <div class="card-x">
       <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
@@ -146,6 +146,7 @@
     else if (b.dataset.act === 'delete') confirmDelete(s);
   });
 
+  root.querySelector('#fQ').value = state.q;
   root.querySelector('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); load(); });
   root.querySelector('#fStatus').onchange = e => { state.status = e.target.value; load(); };
   root.querySelector('#fRoom').onchange = e => { state.roomId = e.target.value; load(); };

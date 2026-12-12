@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đăng ký tài khoản | Quản lý Ký túc xá</title>
+  <meta name="description" content="Sinh viên đăng ký tài khoản hệ thống quản lý ký túc xá">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="assets/css/style.css" rel="stylesheet">
+</head>
+<body>
+  <div class="login-wrap">
+    <form class="login-card" id="regForm" style="max-width:640px" novalidate>
+      <div class="logo"><i class="bi bi-person-plus"></i></div>
+      <h1 class="h4 text-center fw-bold mb-1">Đăng ký tài khoản sinh viên</h1>
+      <p class="text-center text-muted mb-4 small">Nếu nhà trường đã có hồ sơ của bạn, nhập đúng mã sinh viên và ngày sinh để liên kết.</p>
+      <div class="alert alert-danger py-2 d-none" id="regErr"></div>
+      <div class="row g-3">
+        <div class="col-sm-6"><label class="form-label small fw-semibold" for="studentCode">Mã sinh viên *</label>
+          <input class="form-control" id="studentCode" name="studentCode" required pattern="[A-Za-z0-9]{3,20}" placeholder="VD: SV010"></div>
+        <div class="col-sm-6"><label class="form-label small fw-semibold" for="dateOfBirth">Ngày sinh *</label>
+          <input class="form-control" id="dateOfBirth" name="dateOfBirth" type="date" required></div>
+        <div class="col-sm-8"><label class="form-label small fw-semibold" for="fullName">Họ và tên *</label>
+          <input class="form-control" id="fullName" name="fullName" required maxlength="100"></div>
+        <div class="col-sm-4"><label class="form-label small fw-semibold" for="gender">Giới tính</label>
+          <select class="form-select" id="gender" name="gender"><option value="">—</option><option>Nam</option><option>Nữ</option></select></div>
+        <div class="col-sm-6"><label class="form-label small fw-semibold" for="email">Email *</label>
+          <input class="form-control" id="email" name="email" type="email" required></div>
+        <div class="col-sm-6"><label class="form-label small fw-semibold" for="phoneNumber">Số điện thoại</label>
+          <input class="form-control" id="phoneNumber" name="phoneNumber" pattern="(0|\+84)\d{8,10}"></div>
+        <div class="col-sm-6"><label class="form-label small fw-semibold" for="faculty">Khoa</label>
+          <input class="form-control" id="faculty" name="faculty" maxlength="100"></div>
+        <div class="col-sm-6"><label class="form-label small fw-semibold" for="className">Lớp</label>
+          <input class="form-control" id="className" name="className" maxlength="50"></div>
+        <div class="col-12"><hr class="my-1"></div>
+        <div class="col-sm-12"><label class="form-label small fw-semibold" for="username">Tên đăng nhập *</label>
+          <input class="form-control" id="username" name="username" required pattern="[A-Za-z0-9._]{4,50}" autocomplete="username">
+          <div class="form-text">4–50 ký tự: chữ, số, dấu chấm hoặc gạch dưới.</div></div>
+        <div class="col-sm-6"><label class="form-label small fw-semibold" for="password">Mật khẩu *</label>
+          <input class="form-control" id="password" name="password" type="password" required minlength="8" autocomplete="new-password">
+          <div class="form-text">Tối thiểu 8 ký tự, có cả chữ và số.</div></div>
+        <div class="col-sm-6"><label class="form-label small fw-semibold" for="confirmPw">Nhập lại mật khẩu *</label>
+          <input class="form-control" id="confirmPw" type="password" required autocomplete="new-password"></div>
+      </div>
+      <button class="btn btn-primary btn-lg w-100 mt-4" id="btnReg">Đăng ký</button>
+      <div class="mt-3 text-center small">Đã có tài khoản? <a href="login.html" class="fw-semibold">Đăng nhập</a></div>
+    </form>
+  </div>
+  <script src="assets/js/http.js"></script>
+  <script>
+    const showErr = msg => { regErr.textContent = msg; regErr.classList.toggle('d-none', !msg); };
+    regForm.onsubmit = async e => {
+      e.preventDefault();
+      showErr('');
+      if (!regForm.checkValidity()) { regForm.classList.add('was-validated'); return; }
+      if (password.value !== confirmPw.value) { showErr('Mật khẩu nhập lại không khớp'); return; }
+      if (!/[A-Za-z]/.test(password.value) || !/\d/.test(password.value)) { showErr('Mật khẩu phải có cả chữ và số'); return; }
+      const body = Object.fromEntries(new FormData(regForm).entries());
+      btnReg.disabled = true;
+      try {
+        await RemoteAuth.register(body);
+        location.href = 'dashboard.html';
+      } catch (ex) {
+        showErr(ex.message);
+      } finally {
+        btnReg.disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>

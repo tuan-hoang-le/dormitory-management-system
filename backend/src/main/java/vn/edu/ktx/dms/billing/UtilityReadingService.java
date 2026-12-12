@@ -16,6 +16,7 @@ import vn.edu.ktx.dms.repository.RoomAssignmentRepository;
 import vn.edu.ktx.dms.repository.RoomRepository;
 import vn.edu.ktx.dms.repository.UtilityReadingRepository;
 import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.StaffScope;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -35,12 +36,16 @@ public class UtilityReadingService {
     private final InvoiceRepository invoiceRepository;
     private final RoomAssignmentRepository assignmentRepository;
     private final CurrentUser currentUser;
+    private final StaffScope staffScope;
     private final Clock clock;
 
     @Transactional(readOnly = true)
     public List<ReadingResponse> list(String period) {
         String p = BillingPeriods.format(BillingPeriods.parse(period));
-        return readingRepository.findByBillingPeriod(p).stream().map(this::toResponse).toList();
+        Set<String> scope = staffScope.buildings();
+        return readingRepository.findByBillingPeriod(p).stream()
+                .filter(r -> StaffScope.allows(scope, r.getRoom()))
+                .map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
@@ -59,6 +64,7 @@ public class UtilityReadingService {
         String period = BillingPeriods.format(BillingPeriods.parse(req.billingPeriod()));
         Room room = roomRepository.findById(req.roomId())
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy phòng"));
+        staffScope.require(room);
         if (readingRepository.existsByRoomIdAndUtilityTypeAndBillingPeriodGreaterThan(room.getId(), req.utilityType(), period)) {
             throw BusinessException.conflict("Phòng " + room.getRoomCode() + " đã có chỉ số của kỳ sau " + period
                     + ", không thể ghi hoặc sửa chỉ số kỳ này vì sẽ làm sai chỉ số cũ của kỳ sau");

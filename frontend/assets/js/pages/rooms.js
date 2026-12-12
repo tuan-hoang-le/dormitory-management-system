@@ -1,7 +1,7 @@
 (() => {
   const user = Layout.mount('rooms', 'Quản lý phòng');
   if (!user) return;
-  const isStaff = user.role !== 'student';
+  const isStaff = can('rooms.manage');
   const root = document.getElementById('content');
   const state = { q: '', status: '', availableOnly: false, rows: [] };
 
@@ -22,7 +22,7 @@
         ${isStaff ? '<button class="btn btn-primary" id="btnAdd"><i class="bi bi-plus-lg me-1"></i>Thêm phòng</button>' : ''}
       </div>
       <div class="table-responsive"><table class="table table-x">
-        <thead><tr><th>Mã phòng</th><th>Tên / Loại phòng</th><th>Tầng</th><th>Sức chứa & Đang ở</th><th>Còn trống</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
+        <thead><tr><th>Mã phòng</th><th>Tòa</th><th>Tên / Loại phòng</th><th>Tầng</th><th>Sức chứa & Đang ở</th><th>Còn trống</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
         <tbody id="tbody">${UI.loading(7)}</tbody></table></div>
       <div class="text-muted small mt-2" id="count"></div>
     </div>`;
@@ -53,12 +53,13 @@
   const render = () => {
     tbody.innerHTML = state.rows.map(r => `<tr>
       <td class="fw-semibold">${UI.esc(r.roomCode)}</td>
+      <td>${UI.esc(r.building || '—')}</td>
       <td>${UI.esc(r.roomName || '—')}<div class="small text-muted">${UI.esc(r.roomType || '')}</div></td>
       <td>${r.floorNumber ?? '—'}</td>
       <td>${occupancyBar(r)}</td>
       <td><span class="${r.freeSlots > 0 ? 'text-success fw-semibold' : 'text-muted'}">${r.freeSlots} chỗ</span></td>
       <td>${UI.badge('room', r.status)}</td>
-      <td class="text-end text-nowrap">${actions(r)}</td></tr>`).join('') || UI.empty(7);
+      <td class="text-end text-nowrap">${actions(r)}</td></tr>`).join('') || UI.empty(8);
     root.querySelector('#count').textContent = `${state.rows.length} phòng`;
   };
 
@@ -75,7 +76,8 @@
 
   const roomForm = (r = {}) => `<div class="row g-3">
     ${UI.field('Mã phòng', `<input name="roomCode" class="form-control" maxlength="20" value="${UI.esc(r.roomCode || '')}" required>`, 4)}
-    ${UI.field('Tên phòng', `<input name="roomName" class="form-control" maxlength="100" value="${UI.esc(r.roomName || '')}">`, 8)}
+    ${UI.field('Tòa', `<input name="building" class="form-control text-uppercase" maxlength="20" value="${UI.esc(r.building || '')}" placeholder="Tự lấy theo mã">`, 2, user.buildings ? `Bạn phụ trách: ${UI.esc(user.buildings.join(', '))}` : 'Để trống = chữ cái đầu mã phòng')}
+    ${UI.field('Tên phòng', `<input name="roomName" class="form-control" maxlength="100" value="${UI.esc(r.roomName || '')}">`, 6)}
     ${UI.field('Loại phòng', `<input name="roomType" class="form-control" maxlength="50" value="${UI.esc(r.roomType || '')}" placeholder="VD: Tiêu chuẩn 4 người">`, 6)}
     ${UI.field('Tầng', `<input name="floorNumber" type="number" min="0" class="form-control" value="${r.floorNumber ?? ''}">`, 3)}
     ${UI.field('Sức chứa', `<input name="capacity" type="number" min="1" max="50" class="form-control" value="${r.capacity ?? 4}" required>`, 3)}
@@ -87,7 +89,7 @@
     body: roomForm(),
     onSubmit: async d => {
       await Http.post('/api/rooms', {
-        roomCode: d.roomCode.trim(), roomName: d.roomName || null, roomType: d.roomType || null,
+        roomCode: d.roomCode.trim(), building: d.building ? d.building.trim().toUpperCase() : null, roomName: d.roomName || null, roomType: d.roomType || null,
         floorNumber: d.floorNumber !== '' ? Number(d.floorNumber) : null,
         capacity: Number(d.capacity), description: d.description || null
       });
@@ -101,7 +103,7 @@
     body: roomForm(r),
     onSubmit: async d => {
       await Http.put(`/api/rooms/${r.id}`, {
-        roomCode: d.roomCode.trim(), roomName: d.roomName || null, roomType: d.roomType || null,
+        roomCode: d.roomCode.trim(), building: d.building ? d.building.trim().toUpperCase() : null, roomName: d.roomName || null, roomType: d.roomType || null,
         floorNumber: d.floorNumber !== '' ? Number(d.floorNumber) : null,
         capacity: Number(d.capacity), description: d.description || null
       });
@@ -117,7 +119,7 @@
       const x = d.room;
       m.setBody(`
         <div class="row g-3 mb-3">
-          <div class="col-md-4"><div class="small text-muted">Mã phòng</div><div class="fw-semibold">${UI.esc(x.roomCode)}</div></div>
+          <div class="col-md-4"><div class="small text-muted">Mã phòng</div><div class="fw-semibold">${UI.esc(x.roomCode)} · Tòa ${UI.esc(x.building || '—')}</div></div>
           <div class="col-md-4"><div class="small text-muted">Loại phòng</div>${UI.esc(x.roomType || '—')}</div>
           <div class="col-md-4"><div class="small text-muted">Trạng thái</div>${UI.badge('room', x.status)}</div>
           <div class="col-md-4"><div class="small text-muted">Sức chứa</div>${x.capacity} người</div>

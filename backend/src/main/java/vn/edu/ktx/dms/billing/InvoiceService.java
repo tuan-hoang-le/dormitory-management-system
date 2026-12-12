@@ -1,6 +1,9 @@
 package vn.edu.ktx.dms.billing;
 
 import lombok.RequiredArgsConstructor;
+import java.nio.charset.StandardCharsets;
+import java.net.URLEncoder;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -11,6 +14,7 @@ import vn.edu.ktx.dms.domain.*;
 import vn.edu.ktx.dms.repository.*;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.StaffScope;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -34,6 +38,8 @@ public class InvoiceService {
     private final RoomAssignmentRepository assignmentRepository;
     private final UtilityReadingRepository readingRepository;
     private final CurrentUser currentUser;
+    private final vn.edu.ktx.dms.notification.NotificationService notifications;
+    private final StaffScope staffScope;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -61,11 +67,37 @@ public class InvoiceService {
         if (user.isStudent() && !invoice.getStudent().getId().equals(user.studentId())) {
             throw BusinessException.forbidden("Bạn chỉ được xem hóa đơn của chính mình");
         }
+        staffScope.requireStudent(invoice.getStudent().getId());
         List<ItemResponse> items = invoice.getItems().stream()
                 .map(it -> new ItemResponse(it.getId(), it.getFeeType(), it.getDescription(), it.getQuantity(), it.getUnitPrice(), it.getAmount()))
                 .toList();
         List<PaymentResponse> payments = paymentRepository.findByInvoiceId(id).stream().map(this::toPayment).toList();
         return new InvoiceDetail(toResponse(invoice), invoice.getContract().getContractCode(), items, payments);
+    }
+
+    @Value("${app.payment.bank-bin}")
+    private String bankBin;
+    @Value("${app.payment.bank-name}")
+    private String bankName;
+    @Value("${app.payment.account-no}")
+    private String bankAccountNo;
+    @Value("${app.payment.account-name}")
+    private String bankAccountName;
+
+    /** Mã VietQR cho số tiền còn nợ; nội dung chuyển khoản là mã hóa đơn để đối soát. */
+    @Transactional(readOnly = true)
+    public PaymentQr paymentQr(Long id) {
+        InvoiceDetail detail = detail(id);
+        InvoiceResponse inv = detail.invoice();
+        if (inv.status() == InvoiceStatus.CANCELLED) throw BusinessException.badRequest("Hóa đơn đã bị hủy");
+        if (inv.remainingAmount().signum() <= 0) throw BusinessException.badRequest("Hóa đơn đã được thanh toán đủ");
+        String content = "KTX " + inv.invoiceCode();
+        String amount = inv.remainingAmount().setScale(0, RoundingMode.HALF_UP).toPlainString();
+        String url = "https://img.vietqr.io/image/" + bankBin + "-" + bankAccountNo + "-compact2.png"
+                + "?amount=" + amount
+                + "&addInfo=" + URLEncoder.encode(content, StandardCharsets.UTF_8)
+                + "&accountName=" + URLEncoder.encode(bankAccountName, StandardCharsets.UTF_8);
+        return new PaymentQr(inv.invoiceCode(), new BigDecimal(amount), bankName, bankAccountNo, bankAccountName, content, url);
     }
 
     @Transactional(readOnly = true)
@@ -92,7 +124,10 @@ public class InvoiceService {
         Map<String, Optional<UtilityReading>> readingCache = new HashMap<>();
         Map<Long, List<RoomAssignment>> occupantsCache = new HashMap<>();
 
+        Set<String> scope = staffScope.buildings();
+        Map<Long, String> buildingByStudent = scope == null ? Map.of() : staffScope.buildingByStudent();
         List<Contract> contracts = contractRepository.findBillable(BILLABLE, periodStart, periodEnd).stream()
+                .filter(c -> StaffScope.allowsStudent(scope, buildingByStudent, c.getStudent().getId()))
                 .filter(c -> !c.effectiveEndDate().isBefore(periodStart))
                 .sorted(Comparator.comparing(Contract::getContractCode))
                 .toList();
@@ -131,7 +166,11 @@ public class InvoiceService {
                     addUtilityFee(invoice, reading.get(), chargeFrom, chargeTo, occupants, ym);
                 }
             }
-            created.add(invoiceRepository.save(invoice));
+            Invoice saved = invoiceRepository.save(invoice);
+            created.add(saved);
+            notifications.toStudent(student.getId(), "INVOICE_NEW", "Hóa đơn kỳ " + period,
+                    "Hóa đơn " + saved.getInvoiceCode() + ": " + formatMoney(saved.getTotalAmount()) + " VNĐ, hạn " + dueDate,
+                    "payments.html?id=" + saved.getId());
         }
         if (contracts.isEmpty()) warnings.add("Không có hợp đồng nào cần lập hóa đơn trong kỳ " + period);
         return new GenerateResult(period, created.size(), skipped, new ArrayList<>(warnings),
@@ -174,7 +213,13 @@ public class InvoiceService {
 
         int applied = 0;
         List<String> skipped = new ArrayList<>();
+        Set<String> scope = staffScope.buildings();
+        Map<Long, String> buildingByStudent = scope == null ? Map.of() : staffScope.buildingByStudent();
         for (Long studentId : studentIds) {
+            if (!StaffScope.allowsStudent(scope, buildingByStudent, studentId)) {
+                skipped.add("Sinh viên #" + studentId + ": ngoài khu bạn phụ trách");
+                continue;
+            }
             List<Invoice> invoices = invoiceRepository.findOpenByStudentAndPeriod(studentId, period);
             if (invoices.isEmpty()) {
                 skipped.add("Sinh viên #" + studentId + ": chưa có hóa đơn kỳ " + period);
@@ -195,12 +240,15 @@ public class InvoiceService {
     public InvoiceDetail cancel(Long invoiceId) {
         Invoice invoice = invoiceRepository.findByIdForUpdate(invoiceId)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy hóa đơn"));
+        staffScope.requireStudent(invoice.getStudent().getId());
         if (invoice.getStatus() == InvoiceStatus.CANCELLED) throw BusinessException.badRequest("Hóa đơn đã bị hủy trước đó");
         if (!invoice.getPayments().isEmpty()) {
             throw BusinessException.badRequest("Hóa đơn đã có thanh toán, không thể hủy");
         }
         invoice.setStatus(InvoiceStatus.CANCELLED);
         invoiceRepository.flush();
+        notifications.toStudent(invoice.getStudent().getId(), "INVOICE_CANCELLED", "Hóa đơn đã bị hủy",
+                "Hóa đơn " + invoice.getInvoiceCode() + " kỳ " + invoice.getBillingPeriod() + " đã bị hủy", "payments.html?id=" + invoice.getId());
         return detail(invoice.getId());
     }
 
@@ -208,6 +256,7 @@ public class InvoiceService {
     public InvoiceDetail recordPayment(Long invoiceId, PaymentRequest req) {
         Invoice invoice = invoiceRepository.findByIdForUpdate(invoiceId)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy hóa đơn"));
+        staffScope.requireStudent(invoice.getStudent().getId());
         if (invoice.getStatus() == InvoiceStatus.CANCELLED) throw BusinessException.badRequest("Hóa đơn đã bị hủy");
         if (invoice.getStatus() == InvoiceStatus.PAID) throw BusinessException.badRequest("Hóa đơn đã được thanh toán đủ");
         BigDecimal remaining = invoice.remainingAmount();
@@ -237,19 +286,27 @@ public class InvoiceService {
         invoice.getPayments().add(payment);
         invoice.refreshPaymentStatus();
         invoiceRepository.flush();
+        notifications.toStudent(invoice.getStudent().getId(), "PAYMENT_RECORDED", "Đã ghi nhận thanh toán",
+                formatMoney(req.amount()) + " VNĐ cho hóa đơn " + invoice.getInvoiceCode()
+                        + (invoice.getStatus() == InvoiceStatus.PAID ? " — đã thanh toán đủ" : ", còn nợ " + formatMoney(invoice.remainingAmount()) + " VNĐ"),
+                "payments.html?id=" + invoice.getId());
         return detail(invoice.getId());
     }
 
     private List<Invoice> visibleInvoices() {
         AccountPrincipal user = currentUser.get();
-        return user.isStudent()
-                ? invoiceRepository.findByStudentIdWithPayments(currentUser.requireStudentId())
-                : invoiceRepository.findAllWithStudentAndPayments();
+        if (user.isStudent()) return invoiceRepository.findByStudentIdWithPayments(currentUser.requireStudentId());
+        List<Invoice> all = invoiceRepository.findAllWithStudentAndPayments();
+        Set<String> scope = staffScope.buildings();
+        if (scope == null) return all;
+        Map<Long, String> buildingByStudent = staffScope.buildingByStudent();
+        return all.stream().filter(i -> StaffScope.allowsStudent(scope, buildingByStudent, i.getStudent().getId())).toList();
     }
 
     private Invoice lockEditable(Long invoiceId) {
         Invoice invoice = invoiceRepository.findByIdForUpdate(invoiceId)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy hóa đơn"));
+        staffScope.requireStudent(invoice.getStudent().getId());
         if (invoice.getStatus() != InvoiceStatus.UNPAID || !invoice.getPayments().isEmpty()) {
             throw BusinessException.badRequest("Chỉ điều chỉnh khoản phí khi hóa đơn chưa ghi nhận thanh toán");
         }

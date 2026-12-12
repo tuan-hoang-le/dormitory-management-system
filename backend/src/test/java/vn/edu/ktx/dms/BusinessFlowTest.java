@@ -35,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BusinessFlowTest {
 
     @TestConfiguration
-    static class FixedClock {
+    public static class FixedClock {
         @Bean
         @Primary
         Clock fixedClock() {
@@ -207,18 +207,18 @@ class BusinessFlowTest {
 
     @Test
     void reportsMatchSeedData() throws Exception {
-        mvc.perform(get("/api/reports/students").with(STAFF))
+        mvc.perform(get("/api/reports/students").with(TECH))
                 .andExpect(jsonPath("$.total").value(6))
                 .andExpect(jsonPath("$.residing").value(4))
                 .andExpect(jsonPath("$.unassigned").value(1))
                 .andExpect(jsonPath("$.ended").value(1));
-        mvc.perform(get("/api/reports/rooms").with(STAFF))
+        mvc.perform(get("/api/reports/rooms").with(TECH))
                 .andExpect(jsonPath("$.totalRooms").value(5))
                 .andExpect(jsonPath("$.maintenanceRooms").value(1))
                 .andExpect(jsonPath("$.availableCapacity").value(16))
                 .andExpect(jsonPath("$.occupiedBeds").value(4))
                 .andExpect(jsonPath("$.utilizationRate").value(25.0));
-        mvc.perform(get("/api/reports/available-rooms").with(STAFF))
+        mvc.perform(get("/api/reports/available-rooms").with(TECH))
                 .andExpect(jsonPath("$[*].roomCode", contains("A101", "A102", "B201", "C301")));
         mvc.perform(get("/api/reports/finance").param("from", "2026-10").param("to", "2026-11").with(ADMIN))
                 .andExpect(jsonPath("$.totalInvoiced").value(4480000))
@@ -314,5 +314,36 @@ class BusinessFlowTest {
         // Báo cáo: staff xem được báo cáo vận hành, không xem báo cáo tài chính
         mvc.perform(get("/api/reports/rooms").with(STAFF)).andExpect(status().isOk());
         mvc.perform(get("/api/reports/finance").with(STAFF)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void tabShowingAnotherAccountIsRejected() throws Exception {
+        mvc.perform(get("/api/contracts").header("X-Account-Id", "4").with(ADMIN))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message", containsString("tài khoản khác")));
+        mvc.perform(get("/api/contracts").header("X-Account-Id", "1").with(ADMIN))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void staffOnlyWorksInAssignedBuildings() throws Exception {
+        // "staff" phụ trách tòa A, B: không thấy và không thao tác được tòa C
+        mvc.perform(get("/api/rooms").with(STAFF))
+                .andExpect(jsonPath("$[*].building", everyItem(org.hamcrest.Matchers.oneOf("A", "B"))))
+                .andExpect(jsonPath("$", hasSize(4)));
+        mvc.perform(get("/api/rooms/5").with(STAFF))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message", containsString("ngoài khu bạn phụ trách")));
+        mvc.perform(json(post("/api/rooms"), "{\"roomCode\":\"C302\",\"capacity\":2}").with(STAFF))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(post("/api/rooms"), "{\"roomCode\":\"A103\",\"capacity\":2}").with(STAFF))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.building").value("A"));
+        mvc.perform(get("/api/lookups/rooms").with(STAFF))
+                .andExpect(jsonPath("$[*].roomCode", not(hasItem("C301"))));
+        // Quản trị viên và nhân viên chưa được giao tòa thì thấy tất cả
+        // (5 phòng mẫu + A103 vừa tạo)
+        mvc.perform(get("/api/rooms").with(ADMIN)).andExpect(jsonPath("$", hasSize(6)));
+        mvc.perform(get("/api/rooms").with(TECH)).andExpect(jsonPath("$", hasSize(6)));
     }
 }

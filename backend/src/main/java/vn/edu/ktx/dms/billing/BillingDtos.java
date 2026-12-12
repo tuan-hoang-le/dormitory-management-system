@@ -86,6 +86,11 @@ public final class BillingDtos {
                                   String recordedBy) {
     }
 
+    /** Thông tin chuyển khoản kèm ảnh mã VietQR (quét bằng app ngân hàng bất kỳ). */
+    public record PaymentQr(String invoiceCode, BigDecimal amount, String bankName, String accountNo,
+                            String accountName, String transferContent, String imageUrl) {
+    }
+
     public record InvoiceDetail(InvoiceResponse invoice, String contractCode, List<ItemResponse> items,
                                 List<PaymentResponse> payments) {
     }

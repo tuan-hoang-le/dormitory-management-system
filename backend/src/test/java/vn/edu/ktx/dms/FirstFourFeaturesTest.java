@@ -48,7 +48,8 @@ class FirstFourFeaturesTest {
     MockMvc mvc;
 
     static final RequestPostProcessor ADMIN = as(1L, "admin", "Quản trị viên", AccountRole.ADMIN, null);
-    static final RequestPostProcessor STAFF = as(2L, "staff", "Nguyễn Thị Lan", AccountRole.STAFF, null);
+    // Nhân viên không bị giới hạn tòa (không có dòng trong staff_buildings); phân khu được kiểm tra ở BusinessFlowTest
+    static final RequestPostProcessor STAFF = as(3L, "kythuat", "Trần Văn Kỹ", AccountRole.STAFF, null);
     static final RequestPostProcessor SV001 = as(4L, "sv001", "Nguyễn Văn An", AccountRole.STUDENT, 1L);
 
     static RequestPostProcessor as(Long id, String username, String name, AccountRole role, Long studentId) {

@@ -8,6 +8,7 @@ import vn.edu.ktx.dms.common.BillingPeriods;
 import vn.edu.ktx.dms.common.BusinessException;
 import vn.edu.ktx.dms.domain.*;
 import vn.edu.ktx.dms.report.ReportDtos.*;
+import vn.edu.ktx.dms.security.StaffScope;
 import vn.edu.ktx.dms.repository.*;
 import vn.edu.ktx.dms.room.RoomOccupancyService;
 
@@ -33,6 +34,7 @@ public class ReportService {
     private final PaymentRepository paymentRepository;
     private final RoomOccupancyService occupancyService;
     private final Clock clock;
+    private final StaffScope staffScope;
 
     @Transactional(readOnly = true)
     public StudentReport students(String faculty, String className) {
@@ -154,7 +156,9 @@ public class ReportService {
 
     private List<RoomRow> roomRows(Integer floor, String roomType) {
         Map<Long, Long> occupancy = occupancyService.activeCountByRoom();
+        Set<String> scope = staffScope.buildings();
         return roomRepository.findAll().stream()
+                .filter(r -> StaffScope.allows(scope, r))
                 .filter(r -> floor == null || floor.equals(r.getFloorNumber()))
                 .filter(r -> !StringUtils.hasText(roomType) || roomType.equalsIgnoreCase(r.getRoomType()))
                 .sorted(Comparator.comparing(Room::getRoomCode))

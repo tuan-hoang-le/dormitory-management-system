@@ -27,6 +27,7 @@ public class RegistrationService {
     private final RoomRepository roomRepository;
     private final RoomAssignmentService assignmentService;
     private final CurrentUser currentUser;
+    private final vn.edu.ktx.dms.notification.NotificationService notifications;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -81,6 +82,11 @@ public class RegistrationService {
         registration.setStatus(RegistrationStatus.PENDING);
         registration.setRegisteredAt(LocalDateTime.now(clock));
         registrationRepository.save(registration);
+        notifications.toBuildingTeam(preferred == null ? null : preferred.getBuilding(), "REGISTRATION_NEW",
+                "Đăng ký ở mới chờ duyệt",
+                student.getFullName() + " (" + student.getStudentCode() + ")"
+                        + (preferred == null ? " gửi đăng ký ở, chưa chọn phòng" : " đăng ký phòng " + preferred.getRoomCode()),
+                "registrations.html?id=" + registration.getId());
         return toResponse(registration, null);
     }
 
@@ -127,6 +133,9 @@ public class RegistrationService {
         registration.setStatus(RegistrationStatus.APPROVED);
         registration.setReviewedBy(currentUser.accountRef());
         registration.setReviewedAt(LocalDateTime.now(clock));
+        notifications.toStudent(registration.getStudent().getId(), "REGISTRATION_APPROVED", "Đăng ký ở đã được duyệt",
+                "Bạn được xếp vào phòng " + assignment.getRoom().getRoomCode() + " từ ngày " + assignment.getStartDate(),
+                "registrations.html?id=" + registration.getId());
         return toResponse(registration, assignment.getRoom());
     }
 
@@ -141,6 +150,8 @@ public class RegistrationService {
         registration.setRejectionReason(req.reason().trim());
         registration.setReviewedBy(currentUser.accountRef());
         registration.setReviewedAt(LocalDateTime.now(clock));
+        notifications.toStudent(registration.getStudent().getId(), "REGISTRATION_REJECTED", "Đăng ký ở bị từ chối",
+                "Lý do: " + req.reason().trim(), "registrations.html?id=" + registration.getId());
         return toResponse(registration, null);
     }
 
