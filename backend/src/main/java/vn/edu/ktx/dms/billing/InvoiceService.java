@@ -285,12 +285,45 @@ public class InvoiceService {
         paymentRepository.save(payment);
         invoice.getPayments().add(payment);
         invoice.refreshPaymentStatus();
+        if (invoice.getStatus() == InvoiceStatus.PAID) invoice.setTransferClaimedAt(null);
         invoiceRepository.flush();
         notifications.toStudent(invoice.getStudent().getId(), "PAYMENT_RECORDED", "Đã ghi nhận thanh toán",
                 formatMoney(req.amount()) + " VNĐ cho hóa đơn " + invoice.getInvoiceCode()
                         + (invoice.getStatus() == InvoiceStatus.PAID ? " — đã thanh toán đủ" : ", còn nợ " + formatMoney(invoice.remainingAmount()) + " VNĐ"),
                 "payments.html?id=" + invoice.getId());
         return detail(invoice.getId());
+    }
+
+    /** Sinh viên quét VietQR xong bấm "Tôi đã thanh toán": hóa đơn chuyển sang chờ xác nhận, nhân viên phụ trách được báo. */
+    @Transactional
+    public InvoiceDetail claimTransfer(Long invoiceId) {
+        Invoice invoice = invoiceRepository.findByIdForUpdate(invoiceId)
+                .orElseThrow(() -> BusinessException.notFound("Không tìm thấy hóa đơn"));
+        if (!invoice.getStudent().getId().equals(currentUser.requireStudentId())) {
+            throw BusinessException.forbidden("Bạn chỉ được báo thanh toán cho hóa đơn của chính mình");
+        }
+        if (invoice.getStatus() == InvoiceStatus.CANCELLED) throw BusinessException.badRequest("Hóa đơn đã bị hủy");
+        if (invoice.remainingAmount().signum() <= 0) throw BusinessException.badRequest("Hóa đơn đã được thanh toán đủ");
+        if (invoice.getTransferClaimedAt() == null) {
+            invoice.setTransferClaimedAt(LocalDateTime.now(clock));
+            String building = staffScope.buildingByStudent().get(invoice.getStudent().getId());
+            notifications.toBuildingTeam(building, "PAYMENT_CLAIMED", "Sinh viên báo đã chuyển khoản",
+                    invoice.getStudent().getFullName() + " báo đã chuyển " + formatMoney(invoice.remainingAmount())
+                            + " VNĐ cho hóa đơn " + invoice.getInvoiceCode() + ". Kiểm tra tài khoản rồi xác nhận.",
+                    "payments.html?id=" + invoice.getId());
+        }
+        invoiceRepository.flush();
+        return detail(invoice.getId());
+    }
+
+    /** Nhân viên/quản trị viên xác nhận đã nhận đủ tiền chuyển khoản VietQR: ghi nhận thanh toán số còn nợ, hóa đơn chuyển "Đã thanh toán". */
+    @Transactional
+    public InvoiceDetail confirmTransfer(Long invoiceId) {
+        Invoice invoice = invoiceRepository.findByIdForUpdate(invoiceId)
+                .orElseThrow(() -> BusinessException.notFound("Không tìm thấy hóa đơn"));
+        BigDecimal remaining = invoice.remainingAmount();
+        String txCode = "VIETQR-" + invoice.getInvoiceCode() + "-" + (invoice.getPayments().size() + 1);
+        return recordPayment(invoiceId, new PaymentRequest(remaining, PaymentMethod.BANK_TRANSFER, null, txCode));
     }
 
     private List<Invoice> visibleInvoices() {
@@ -393,7 +426,7 @@ public class InvoiceService {
         Student s = i.getStudent();
         return new InvoiceResponse(i.getId(), i.getInvoiceCode(), s.getId(), s.getStudentCode(), s.getFullName(),
                 i.getBillingPeriod(), i.getTotalAmount(), paid, remaining, i.getDueDate(), i.getStatus(),
-                i.isOverdue(LocalDate.now(clock)), i.getCreatedAt());
+                i.isOverdue(LocalDate.now(clock)), i.getCreatedAt(), i.getTransferClaimedAt());
     }
 
     private PaymentResponse toPayment(Payment p) {

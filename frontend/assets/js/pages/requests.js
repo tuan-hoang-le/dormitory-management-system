@@ -13,8 +13,8 @@
     <div class="card-x">
       <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
         <div class="d-flex flex-wrap gap-2">
-          <div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-            <input id="fQ" class="form-control" placeholder="${isStaff ? 'Mã YC, phòng, sinh viên...' : 'Mã YC, tiêu đề...'}"></div>
+          ${isStaff ? `<div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input id="fQ" class="form-control" placeholder="Mã YC, phòng, sinh viên..."></div>` : ''}
           <select id="fStatus" class="form-select" style="width:auto">${UI.options('request', '', 'Tất cả trạng thái')}</select>
           <select id="fCat" class="form-select" style="width:auto">${UI.options('category', '', 'Tất cả loại sự cố')}</select>
           <input id="fFrom" type="date" class="form-control" style="width:auto" title="Gửi từ ngày">
@@ -172,7 +172,7 @@
     const b = e.target.closest('[data-act]');
     if (b) handlers[b.dataset.act](state.rows.find(r => r.id == b.dataset.id));
   });
-  $('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); load(); });
+  if ($('#fQ')) $('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); load(); });
   $('#fStatus').onchange = e => { state.status = e.target.value; load(); };
   $('#fCat').onchange = e => { state.category = e.target.value; load(); };
   $('#fFrom').onchange = e => { state.from = e.target.value; load(); };

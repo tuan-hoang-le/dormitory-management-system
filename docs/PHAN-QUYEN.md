@@ -15,7 +15,7 @@
 | **Tổng quan** theo vai trò | ✔ (của mình) | ✔ (tòa được giao) | ✔ |
 | **Sinh viên**: xem, thêm, sửa, ngừng hồ sơ | — | ✔ | ✔ |
 | Cập nhật thông tin liên hệ của mình | ✔ | — | — |
-| **Phòng**: xem, chỗ trống | ✔ | ✔ (tòa được giao) | ✔ |
+| **Phòng**: xem, chỗ trống | ✔ (đang ở: chỉ phòng của mình; chưa có phòng: các phòng còn chỗ để đăng ký) | ✔ (tòa được giao) | ✔ |
 | Thêm, sửa, đổi trạng thái phòng | — | ✔ (tòa được giao) | ✔ |
 | **Đăng ký ở**: gửi, hủy | ✔ | — | — |
 | Duyệt đăng ký, phân / chuyển / trả phòng | — | ✔ (tòa được giao) | ✔ |
@@ -24,9 +24,13 @@
 | Sửa tiền phòng hợp đồng đang hiệu lực | — | — | ✔ |
 | Kết thúc hợp đồng trước hạn | — | ✉ | ✔ |
 | Hủy hợp đồng nháp | — | ✉ | ✔ |
+| Xin gia hạn / chấm dứt hợp đồng của mình | ✔ | — | — |
+| Xử lý yêu cầu của sinh viên: gia hạn thực hiện ngay; chấm dứt / hủy | — | ✔ / ✉ (tự tạo đề xuất) | ✔ |
 | **Thu phí**: xem hóa đơn, mã VietQR | ✔ (của mình) | ✔ | ✔ |
 | Ghi điện nước, lập hóa đơn, thu tiền, thêm phí | — | ✔ (tòa được giao) | ✔ |
 | Sửa chỉ số điện nước đã nhập | — | — | ✔ |
+| Báo đã chuyển khoản VietQR ("Tôi đã thanh toán" → Chờ xác nhận) | ✔ | — | — |
+| Xác nhận đã nhận tiền VietQR (→ Đã thanh toán) | — | ✔ | ✔ |
 | Hủy hóa đơn | — | ✉ | ✔ |
 | Xóa khoản phí khỏi hóa đơn | — | — | ✔ |
 | **Sự cố**: gửi, hủy yêu cầu của mình | ✔ | — | — |

@@ -39,9 +39,12 @@ public class RoomService {
         String q = normalizeLower(keyword);
         String type = normalizeLower(roomType);
         Set<String> scope = staffScope.buildings();
+        Long ownRoomId = studentRoomId();
+        boolean student = currentUser.get().isStudent();
 
         return roomRepository.findAll().stream()
                 .filter(r -> StaffScope.allows(scope, r))
+                .filter(r -> !student || (ownRoomId != null ? r.getId().equals(ownRoomId) : r.acceptsResidents()))
                 .sorted(Comparator.comparing(Room::getRoomCode))
                 .filter(r -> status == null || r.getStatus() == status)
                 .filter(r -> floor == null || floor.equals(r.getFloorNumber()))
@@ -64,6 +67,10 @@ public class RoomService {
     public RoomDetail detail(Long id) {
         Room room = load(id);
         staffScope.require(room);
+        Long ownRoomId = studentRoomId();
+        if (ownRoomId != null && !ownRoomId.equals(id)) {
+            throw BusinessException.forbidden("Bạn chỉ xem được thông tin phòng mình đang ở");
+        }
         long occupied = assignmentRepository.countByRoomIdAndStatus(id, AssignmentStatus.ACTIVE);
         List<ResidentSummary> residents = currentUser.get().isStudent()
                 ? List.of()
@@ -73,6 +80,14 @@ public class RoomService {
                         a.getStartDate()))
                 .toList();
         return new RoomDetail(toResponse(room, occupied), residents);
+    }
+
+    /** Phòng sinh viên đang ở (null nếu không phải sinh viên hoặc chưa có phòng). */
+    private Long studentRoomId() {
+        var user = currentUser.get();
+        if (!user.isStudent() || user.studentId() == null) return null;
+        return assignmentRepository.findByStudentIdAndStatus(user.studentId(), AssignmentStatus.ACTIVE)
+                .map(a -> a.getRoom().getId()).orElse(null);
     }
 
     @Transactional(readOnly = true)

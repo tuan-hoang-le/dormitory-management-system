@@ -90,7 +90,7 @@
           <td class="text-end">${UI.money(i.paidAmount)}</td>
           <td class="text-end ${Number(i.remainingAmount) > 0 ? 'text-danger fw-semibold' : ''}">${UI.money(i.remainingAmount)}</td>
           <td class="text-nowrap">${UI.date(i.dueDate)}</td>
-          <td>${UI.badge('invoice', i.status)}${i.overdue ? ' <span class="badge-s b-red">Quá hạn</span>' : ''}</td>
+          <td>${UI.badge('invoice', i.status)}${i.overdue ? ' <span class="badge-s b-red">Quá hạn</span>' : ''}${i.transferClaimedAt && i.remainingAmount > 0 ? '<div><span class="badge text-bg-warning mt-1"><i class="bi bi-hourglass-split"></i> Chờ xác nhận CK</span></div>' : ''}</td>
           <td class="text-end text-nowrap">${invActions(i)}</td></tr>`).join('') || UI.empty(invCols);
       $('#invCount').textContent = `${state.invoices.length} hóa đơn`;
       loadSummary();
@@ -188,11 +188,22 @@
   });
 
   /** Mã VietQR: quét bằng app ngân hàng, số tiền và nội dung (mã hóa đơn) đã điền sẵn. */
+  /**
+   * Thanh toán VietQR. Sinh viên quét mã, chuyển khoản rồi bấm "Tôi đã thanh toán" → hóa đơn chuyển "Chờ xác nhận",
+   * nhân viên phụ trách nhận thông báo. Nhân viên/quản trị viên bấm "Xác nhận đã nhận tiền" → hóa đơn "Đã thanh toán".
+   */
   const openQr = async id => {
-    const m = UI.modal({ title: 'Thanh toán bằng VietQR', body: '<div class="text-center py-4"><span class="spinner-border"></span></div>' });
+    let q, inv;
     try {
-      const q = await Http.get(`/api/invoices/${id}/payment-qr`);
-      m.setBody(`<div class="text-center">
+      [q, { invoice: inv }] = await Promise.all([Http.get(`/api/invoices/${id}/payment-qr`), Http.get(`/api/invoices/${id}`)]);
+    } catch (e) { UI.toast(e.message, 'error'); return; }
+    const claimed = inv.transferClaimedAt;
+    const studentWaiting = !isStaff && claimed;
+    UI.modal({
+      title: `Thanh toán hóa đơn ${q.invoiceCode}`,
+      submitText: isStaff ? 'Xác nhận đã nhận tiền' : 'Tôi đã thanh toán',
+      submitClass: 'btn-success',
+      body: `<div class="text-center">
         <img src="${UI.esc(q.imageUrl)}" alt="Mã VietQR hóa đơn ${UI.esc(q.invoiceCode)}" class="img-fluid mb-3" style="max-width:280px">
         <div class="fs-4 fw-bold text-primary">${UI.money(q.amount)}</div></div>
         <table class="table table-sm mt-3 mb-2">
@@ -201,8 +212,21 @@
           <tr><td class="text-muted">Chủ tài khoản</td><td class="fw-semibold">${UI.esc(q.accountName)}</td></tr>
           <tr><td class="text-muted">Nội dung</td><td class="fw-semibold">${UI.esc(q.transferContent)}</td></tr>
         </table>
-        <div class="small text-muted">Mở app ngân hàng → Quét QR. Giữ nguyên nội dung chuyển khoản để ban quản lý đối soát; hóa đơn được cập nhật khi nhân viên xác nhận đã nhận tiền.</div>`);
-    } catch (e) { m.setBody(`<div class="alert alert-danger mb-0">${UI.esc(e.message)}</div>`); }
+        ${claimed ? `<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-hourglass-split me-1"></i>Sinh viên đã báo chuyển khoản lúc ${UI.datetime(claimed)}${isStaff ? '. Kiểm tra tài khoản ngân hàng rồi bấm xác nhận.' : ', đang chờ ban quản lý xác nhận.'}</div>` : ''}
+        <div class="small text-muted">${isStaff
+          ? `Bấm <b>Xác nhận đã nhận tiền</b> khi tài khoản đã nhận đủ ${UI.money(q.amount)} với nội dung trên: hệ thống ghi nhận thanh toán chuyển khoản và chuyển hóa đơn sang <b>Đã thanh toán</b>.`
+          : 'Mở app ngân hàng → Quét QR, giữ nguyên nội dung chuyển khoản. Chuyển xong bấm <b>Tôi đã thanh toán</b>; hóa đơn chuyển sang <b>Chờ xác nhận</b> và tự chuyển <b>Đã thanh toán</b> khi ban quản lý xác nhận.'}</div>`,
+      onSubmit: studentWaiting ? undefined : async () => {
+        if (isStaff) {
+          await Http.post(`/api/invoices/${id}/confirm-transfer`);
+          UI.toast(`Đã xác nhận thanh toán hóa đơn ${q.invoiceCode}`);
+        } else {
+          await Http.post(`/api/invoices/${id}/claim-transfer`);
+          UI.toast('Đã báo thanh toán, chờ ban quản lý xác nhận');
+        }
+        loadInvoices();
+      }
+    });
   };
 
   const openGenerate = () => UI.modal({

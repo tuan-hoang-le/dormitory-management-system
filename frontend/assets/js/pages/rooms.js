@@ -3,6 +3,7 @@
   if (!user) return;
   const isStaff = can('rooms.manage');
   const root = document.getElementById('content');
+  if (!isStaff) { StudentRooms(root); return; }
   const state = { q: '', status: '', availableOnly: false, rows: [] };
 
   root.innerHTML = `
@@ -171,3 +172,101 @@
   if (btnAdd) btnAdd.onclick = openCreate;
   load();
 })();
+
+/**
+ * Sinh viên: đang ở thì chỉ thấy thông tin phòng của mình (không tìm kiếm);
+ * chưa có phòng thì thấy danh sách phòng còn chỗ, có tìm kiếm, để đăng ký ngay.
+ */
+function StudentRooms(root) {
+  const info = (label, value, col = 3) => `<div class="col-6 col-md-${col}"><div class="small text-muted">${label}</div><div class="fw-semibold">${value}</div></div>`;
+
+  const showMyRoom = async res => {
+    Layout.setTitle('Phòng của tôi');
+    const { room: r } = await Http.get(`/api/rooms/${res.roomId}`);
+    const pct = r.capacity ? Math.min(100, Math.round(r.occupied / r.capacity * 100)) : 0;
+    root.innerHTML = `
+      <div class="card-x">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+          <div class="d-flex align-items-center gap-3">
+            <div class="stat-icon g1" style="width:56px;height:56px;border-radius:14px;display:grid;place-items:center;font-size:1.5rem;color:#fff"><i class="bi bi-door-open-fill"></i></div>
+            <div><div class="small text-muted">Bạn đang ở</div><div class="fs-3 fw-bold">Phòng ${UI.esc(r.roomCode)}</div>
+              <div class="text-muted">${UI.esc(r.roomName || '')}${r.building ? ' · Tòa ' + UI.esc(r.building) : ''}</div></div>
+          </div>
+          ${UI.badge('room', r.status)}
+        </div>
+        <div class="row g-3 mb-3">
+          ${info('Loại phòng', UI.esc(r.roomType || '—'))}
+          ${info('Tầng', r.floorNumber ?? '—')}
+          ${info('Ở từ ngày', UI.date(res.since))}
+          ${info('Còn trống', `${r.freeSlots} chỗ`)}
+          <div class="col-12"><div class="small text-muted mb-1">Số người đang ở: <b>${r.occupied}/${r.capacity}</b></div>
+            <div class="progress" style="height:8px"><div class="progress-bar" style="width:${pct}%"></div></div></div>
+          ${r.description ? `<div class="col-12"><div class="small text-muted">Mô tả</div>${UI.esc(r.description)}</div>` : ''}
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <a class="btn btn-outline-primary" href="contracts.html"><i class="bi bi-file-earmark-text me-1"></i>Hợp đồng của tôi</a>
+          <a class="btn btn-outline-primary" href="payments.html"><i class="bi bi-receipt me-1"></i>Hóa đơn</a>
+          <a class="btn btn-outline-danger" href="requests.html"><i class="bi bi-tools me-1"></i>Báo sự cố phòng này</a>
+        </div>
+      </div>`;
+  };
+
+  const showRoomList = async () => {
+    Layout.setTitle('Đăng ký phòng');
+    const regs = await Http.get('/api/registrations', { status: 'PENDING' });
+    const pending = regs[0] || null;
+    const state = { q: '', rows: [] };
+    root.innerHTML = `
+      ${pending ? `<div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-hourglass-split me-2"></i>Bạn đã gửi đăng ký${pending.preferredRoomCode ? ` phòng <b>${UI.esc(pending.preferredRoomCode)}</b>` : ''}, đang chờ nhân viên duyệt.</span>
+        <a href="registrations.html" class="fw-semibold text-decoration-none">Xem / hủy đăng ký <i class="bi bi-arrow-right"></i></a></div>`
+        : '<div class="alert alert-light border"><i class="bi bi-info-circle me-2"></i>Bạn chưa có phòng. Chọn một phòng còn chỗ bên dưới và bấm <b>Đăng ký</b>; nhân viên phụ trách tòa sẽ duyệt và bạn nhận được thông báo.</div>'}
+      <div class="card-x">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <div class="input-group" style="max-width:300px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input id="fQ" class="form-control" placeholder="Tìm mã phòng, tên phòng..."></div>
+        </div>
+        <div class="row g-3" id="roomGrid"></div>
+        <div class="text-muted small mt-2" id="count"></div>
+      </div>`;
+    const grid = root.querySelector('#roomGrid');
+    const render = () => {
+      grid.innerHTML = state.rows.map(r => `
+        <div class="col-md-6 col-xl-4"><div class="border rounded-3 p-3 h-100 d-flex flex-column">
+          <div class="d-flex justify-content-between"><div><div class="fs-5 fw-bold">${UI.esc(r.roomCode)}</div>
+            <div class="small text-muted">${r.building ? 'Tòa ' + UI.esc(r.building) + ' · ' : ''}Tầng ${r.floorNumber ?? '—'}</div></div>
+            <span class="text-success fw-semibold">${r.freeSlots} chỗ trống</span></div>
+          <div class="small my-2">${UI.esc(r.roomType || '')}${r.description ? `<div class="text-muted">${UI.esc(r.description)}</div>` : ''}</div>
+          <div class="small text-muted mb-2">Đang ở ${r.occupied}/${r.capacity} người</div>
+          <button class="btn btn-primary btn-sm mt-auto" data-reg="${r.id}" ${pending ? 'disabled' : ''}><i class="bi bi-send me-1"></i>Đăng ký phòng này</button>
+        </div></div>`).join('') || '<div class="col-12 text-center text-muted py-4">Không có phòng còn chỗ phù hợp</div>';
+      root.querySelector('#count').textContent = `${state.rows.length} phòng còn chỗ`;
+    };
+    const load = async () => {
+      grid.innerHTML = '<div class="col-12 text-center py-4"><span class="spinner-border spinner-border-sm"></span></div>';
+      try { state.rows = await Http.get('/api/rooms/available', { q: state.q }); render(); }
+      catch (e) { grid.innerHTML = `<div class="col-12 alert alert-danger">${UI.esc(e.message)}</div>`; }
+    };
+    grid.onclick = e => {
+      const b = e.target.closest('[data-reg]');
+      if (!b) return;
+      const r = state.rows.find(x => x.id == b.dataset.reg);
+      UI.modal({
+        title: `Đăng ký phòng ${r.roomCode}`, submitText: 'Gửi đăng ký',
+        body: `<p class="mb-0">Gửi yêu cầu đăng ký ở phòng <b>${UI.esc(r.roomCode)}</b>${r.building ? ` (tòa ${UI.esc(r.building)})` : ''}? Nhân viên sẽ duyệt và xếp phòng cho bạn.</p>`,
+        onSubmit: async () => {
+          await Http.post('/api/registrations', { preferredRoomId: r.id });
+          UI.toast('Đã gửi đăng ký, vui lòng chờ duyệt');
+          showRoomList();
+        }
+      });
+    };
+    root.querySelector('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); load(); });
+    load();
+  };
+
+  root.innerHTML = '<div class="text-center text-muted py-5"><span class="spinner-border spinner-border-sm me-2"></span>Đang tải...</div>';
+  Http.get('/api/lookups/my-residence')
+    .then(res => res.roomId ? showMyRoom(res) : showRoomList())
+    .catch(e => { root.innerHTML = `<div class="alert alert-danger">${UI.esc(e.message)}</div>`; });
+}

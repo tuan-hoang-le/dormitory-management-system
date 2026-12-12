@@ -86,6 +86,18 @@ public class BillingController {
         return invoiceService.recordPayment(id, body);
     }
 
+    @PostMapping("/invoices/{id}/claim-transfer")
+    @PreAuthorize("hasRole('STUDENT')")
+    public InvoiceDetail claimTransfer(@PathVariable Long id) {
+        return invoiceService.claimTransfer(id);
+    }
+
+    @PostMapping("/invoices/{id}/confirm-transfer")
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public InvoiceDetail confirmTransfer(@PathVariable Long id) {
+        return invoiceService.confirmTransfer(id);
+    }
+
     @PostMapping("/fees/other")
     @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
     public OtherFeeResult otherFee(@Valid @RequestBody OtherFeeRequest body) {
