@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,10 +16,12 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import vn.edu.ktx.dms.common.BusinessException;
+import vn.edu.ktx.dms.domain.Account;
 import vn.edu.ktx.dms.repository.AccountRepository;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
@@ -34,11 +37,18 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
     private final AccountRepository accountRepository;
+    private final PasswordEncoder passwordEncoder;
     private final CurrentUser currentUser;
     private final Clock clock;
 
     public record LoginRequest(@NotBlank(message = "Vui lòng nhập tên đăng nhập") String username,
                                @NotBlank(message = "Vui lòng nhập mật khẩu") String password) {
+    }
+
+    public record ChangePasswordRequest(
+            @NotBlank(message = "Vui lòng nhập mật khẩu hiện tại") String currentPassword,
+            @NotBlank(message = "Vui lòng nhập mật khẩu mới")
+            @Size(min = 6, max = 100, message = "Mật khẩu mới phải từ 6 đến 100 ký tự") String newPassword) {
     }
 
     public record UserInfo(Long accountId, String username, String fullName, String role, Long studentId) {
@@ -83,5 +93,20 @@ public class AuthController {
     @GetMapping("/me")
     public UserInfo me() {
         return UserInfo.of(currentUser.get());
+    }
+
+    @PostMapping("/change-password")
+    @Transactional
+    public ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest body) {
+        Account account = accountRepository.findById(currentUser.get().accountId())
+                .orElseThrow(() -> BusinessException.notFound("Không tìm thấy tài khoản"));
+        if (!passwordEncoder.matches(body.currentPassword(), account.getPasswordHash())) {
+            throw BusinessException.badRequest("Mật khẩu hiện tại không đúng");
+        }
+        if (body.currentPassword().equals(body.newPassword())) {
+            throw BusinessException.badRequest("Mật khẩu mới phải khác mật khẩu hiện tại");
+        }
+        account.setPasswordHash(passwordEncoder.encode(body.newPassword()));
+        return ResponseEntity.noContent().build();
     }
 }

@@ -9,7 +9,12 @@ const LABELS = {
   room: { EMPTY: ['Trống', 'green'], OCCUPIED: ['Đang ở', 'blue'], MAINTENANCE: ['Bảo trì', 'yellow'], INACTIVE: ['Ngừng sử dụng', 'gray'] },
   utility: { ELECTRICITY: ['Điện', 'yellow'], WATER: ['Nước', 'blue'] },
   action: { CREATE: ['Tạo', 'gray'], UPDATE: ['Cập nhật', 'blue'], SIGN: ['Ký kết', 'blue'], ACTIVATE: ['Có hiệu lực', 'green'], EXTEND: ['Gia hạn', 'green'], TERMINATE: ['Chấm dứt', 'red'], CANCEL: ['Hủy', 'red'], EXPIRE: ['Hết hạn', 'gray'] },
-  group: { RESIDING: ['Đang cư trú', 'blue'], UNASSIGNED: ['Chưa phân phòng', 'yellow'], ENDED: ['Đã kết thúc cư trú', 'gray'], INACTIVE: ['Ngừng hoạt động', 'gray'] }
+  group: { RESIDING: ['Đang cư trú', 'blue'], UNASSIGNED: ['Chưa phân phòng', 'yellow'], ENDED: ['Đã kết thúc cư trú', 'gray'], INACTIVE: ['Ngừng hoạt động', 'gray'] },
+  role: { ADMIN: ['Quản trị viên', 'red'], STAFF: ['Nhân viên', 'blue'], STUDENT: ['Sinh viên', 'green'] },
+  accountStatus: { ACTIVE: ['Hoạt động', 'green'], LOCKED: ['Đã khóa', 'red'] },
+  studentStatus: { ACTIVE: ['Hoạt động', 'green'], INACTIVE: ['Ngừng hoạt động', 'gray'] },
+  registration: { PENDING: ['Chờ duyệt', 'yellow'], APPROVED: ['Đã duyệt', 'green'], REJECTED: ['Từ chối', 'red'], CANCELLED: ['Đã hủy', 'gray'] },
+  assignment: { ACTIVE: ['Đang cư trú', 'green'], ENDED: ['Đã kết thúc', 'gray'] }
 };
 
 const UI = {

@@ -11,4 +11,6 @@ public interface ContractHistoryRepository extends JpaRepository<ContractHistory
 
     @Query("select h from ContractHistory h left join fetch h.changedBy where h.contract.id = :contractId order by h.createdAt, h.id")
     List<ContractHistory> findByContractId(@Param("contractId") Long contractId);
+
+    boolean existsByChangedById(Long accountId);
 }

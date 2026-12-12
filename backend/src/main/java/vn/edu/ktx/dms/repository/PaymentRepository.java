@@ -20,4 +20,6 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             where p.paidAt >= :from and p.paidAt < :to and i.status <> vn.edu.ktx.dms.domain.InvoiceStatus.CANCELLED
             """)
     List<Payment> findPaidBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    boolean existsByRecordedById(Long accountId);
 }
