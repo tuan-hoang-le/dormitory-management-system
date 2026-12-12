@@ -26,4 +26,10 @@ public interface MaintenanceRequestRepository extends JpaRepository<MaintenanceR
     Optional<MaintenanceRequest> findByIdForUpdate(@Param("id") Long id);
 
     boolean existsByRequestCode(String requestCode);
+
+    boolean existsByStudentId(Long studentId);
+
+    boolean existsByRoomId(Long roomId);
+
+    boolean existsByAssignedToId(Long accountId);
 }

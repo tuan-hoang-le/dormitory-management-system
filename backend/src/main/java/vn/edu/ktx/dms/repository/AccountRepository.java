@@ -13,5 +13,9 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     Optional<Account> findByUsername(String username);
 
+    boolean existsByUsernameIgnoreCase(String username);
+
+    boolean existsByUsernameIgnoreCaseAndIdNot(String username, Long id);
+
     List<Account> findByRoleInAndStatusOrderByFullName(Collection<AccountRole> roles, AccountStatus status);
 }

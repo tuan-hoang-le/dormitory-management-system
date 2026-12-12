@@ -1,0 +1,265 @@
+package vn.edu.ktx.dms.student;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import vn.edu.ktx.dms.common.BusinessException;
+import vn.edu.ktx.dms.domain.*;
+import vn.edu.ktx.dms.repository.*;
+import vn.edu.ktx.dms.security.AccountPrincipal;
+import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.student.StudentDtos.*;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class StudentService {
+
+    private final StudentRepository studentRepository;
+    private final AccountRepository accountRepository;
+    private final RoomAssignmentRepository assignmentRepository;
+    private final RoomRegistrationRepository registrationRepository;
+    private final ContractRepository contractRepository;
+    private final InvoiceRepository invoiceRepository;
+    private final MaintenanceRequestRepository maintenanceRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final CurrentUser currentUser;
+    private final Clock clock;
+
+    @Transactional(readOnly = true)
+    public List<StudentResponse> list(String keyword, String faculty, String className,
+                                      StudentStatus status, Boolean residing, Long roomId) {
+        Map<Long, RoomAssignment> activeMap = activeAssignmentByStudent();
+        String q = normalizeLower(keyword);
+        String fac = normalizeLower(faculty);
+        String cls = normalizeLower(className);
+
+        return studentRepository.findAllWithAccount().stream()
+                .filter(s -> status == null || s.getStatus() == status)
+                .filter(s -> fac.isEmpty() || matchesExact(s.getFaculty(), fac))
+                .filter(s -> cls.isEmpty() || matchesExact(s.getClassName(), cls))
+                .filter(s -> q.isEmpty() || matchesKeyword(s, q))
+                .filter(s -> {
+                    RoomAssignment active = activeMap.get(s.getId());
+                    if (residing != null && (active != null) != residing) return false;
+                    if (roomId != null && (active == null || !roomId.equals(active.getRoom().getId()))) return false;
+                    return true;
+                })
+                .map(s -> toResponse(s, activeMap.get(s.getId())))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudentResponse> listResidents(String keyword, Long roomId, String faculty, String className) {
+        return list(keyword, faculty, className, null, true, roomId);
+    }
+
+    @Transactional(readOnly = true)
+    public StudentResponse detail(Long id) {
+        AccountPrincipal user = currentUser.get();
+        if (user.isStudent() && !id.equals(user.studentId())) {
+            throw BusinessException.forbidden("Bạn chỉ được xem thông tin hồ sơ của chính mình");
+        }
+        Student student = studentRepository.findDetailById(id)
+                .orElseThrow(() -> BusinessException.notFound("Không tìm thấy sinh viên"));
+        RoomAssignment active = assignmentRepository.findByStudentIdAndStatus(id, AssignmentStatus.ACTIVE).orElse(null);
+        return toResponse(student, active);
+    }
+
+    @Transactional(readOnly = true)
+    public StudentResponse me() {
+        return detail(currentUser.requireStudentId());
+    }
+
+    @Transactional
+    public StudentResponse updateMe(SelfUpdateRequest req) {
+        Long studentId = currentUser.requireStudentId();
+        Student student = studentRepository.findDetailById(studentId)
+                .orElseThrow(() -> BusinessException.notFound("Không tìm thấy hồ sơ sinh viên"));
+        student.setPhoneNumber(clean(req.phoneNumber()));
+        student.setEmail(clean(req.email()));
+        student.setAddress(clean(req.address()));
+        student.setUpdatedAt(LocalDateTime.now(clock));
+        RoomAssignment active = assignmentRepository.findByStudentIdAndStatus(studentId, AssignmentStatus.ACTIVE).orElse(null);
+        return toResponse(student, active);
+    }
+
+    @Transactional
+    public StudentResponse create(CreateRequest req) {
+        String code = req.studentCode().trim();
+        if (studentRepository.existsByStudentCodeIgnoreCase(code)) {
+            throw BusinessException.conflict("Mã sinh viên " + code + " đã tồn tại");
+        }
+
+        Account account = null;
+        boolean shouldCreateAccount = Boolean.TRUE.equals(req.createAccount())
+                || StringUtils.hasText(req.username())
+                || StringUtils.hasText(req.password());
+        if (shouldCreateAccount) {
+            String username = StringUtils.hasText(req.username())
+                    ? req.username().trim()
+                    : code.toLowerCase(Locale.ROOT);
+            if (accountRepository.existsByUsernameIgnoreCase(username)) {
+                throw BusinessException.conflict("Tên đăng nhập " + username + " đã tồn tại");
+            }
+            String rawPassword = StringUtils.hasText(req.password()) ? req.password() : "123456";
+            account = new Account();
+            account.setUsername(username);
+            account.setPasswordHash(passwordEncoder.encode(rawPassword));
+            account.setFullName(req.fullName().trim());
+            account.setRole(AccountRole.STUDENT);
+            account.setStatus(AccountStatus.ACTIVE);
+            account.setCreatedAt(LocalDateTime.now(clock));
+            accountRepository.save(account);
+        }
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        Student student = new Student();
+        student.setStudentCode(code);
+        student.setFullName(req.fullName().trim());
+        student.setDateOfBirth(req.dateOfBirth());
+        student.setGender(clean(req.gender()));
+        student.setPhoneNumber(clean(req.phoneNumber()));
+        student.setEmail(clean(req.email()));
+        student.setClassName(clean(req.className()));
+        student.setFaculty(clean(req.faculty()));
+        student.setAddress(clean(req.address()));
+        student.setStatus(StudentStatus.ACTIVE);
+        student.setAccount(account);
+        student.setCreatedAt(now);
+        student.setUpdatedAt(now);
+        studentRepository.save(student);
+        return toResponse(student, null);
+    }
+
+    @Transactional
+    public StudentResponse update(Long id, UpdateRequest req) {
+        Student student = studentRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> BusinessException.notFound("Không tìm thấy sinh viên"));
+
+        if (StringUtils.hasText(req.studentCode())) {
+            String code = req.studentCode().trim();
+            if (!code.equalsIgnoreCase(student.getStudentCode())
+                    && studentRepository.existsByStudentCodeIgnoreCaseAndIdNot(code, id)) {
+                throw BusinessException.conflict("Mã sinh viên " + code + " đã tồn tại");
+            }
+            student.setStudentCode(code);
+        }
+
+        if (req.status() == StudentStatus.INACTIVE
+                && assignmentRepository.existsByStudentIdAndStatus(id, AssignmentStatus.ACTIVE)) {
+            throw BusinessException.badRequest("Sinh viên đang cư trú tại ký túc xá, cần kết thúc phân phòng trước khi ngừng hoạt động hồ sơ");
+        }
+
+        student.setFullName(req.fullName().trim());
+        student.setDateOfBirth(req.dateOfBirth());
+        student.setGender(clean(req.gender()));
+        student.setPhoneNumber(clean(req.phoneNumber()));
+        student.setEmail(clean(req.email()));
+        student.setClassName(clean(req.className()));
+        student.setFaculty(clean(req.faculty()));
+        student.setAddress(clean(req.address()));
+        if (req.status() != null) {
+            student.setStatus(req.status());
+        }
+        student.setUpdatedAt(LocalDateTime.now(clock));
+
+        if (student.getAccount() != null) {
+            student.getAccount().setFullName(student.getFullName());
+            if (student.getStatus() == StudentStatus.INACTIVE) {
+                student.getAccount().setStatus(AccountStatus.LOCKED);
+            }
+        }
+
+        RoomAssignment active = assignmentRepository.findByStudentIdAndStatus(id, AssignmentStatus.ACTIVE).orElse(null);
+        return toResponse(student, active);
+    }
+
+    @Transactional
+    public DeleteResult delete(Long id) {
+        Student student = studentRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> BusinessException.notFound("Không tìm thấy sinh viên"));
+        if (assignmentRepository.existsByStudentIdAndStatus(id, AssignmentStatus.ACTIVE)) {
+            throw BusinessException.conflict("Sinh viên đang cư trú tại ký túc xá, vui lòng làm thủ tục trả phòng trước khi xóa");
+        }
+
+        boolean hasHistory = assignmentRepository.existsByStudentId(id)
+                || registrationRepository.existsByStudentId(id)
+                || contractRepository.existsByStudentId(id)
+                || invoiceRepository.existsByStudentId(id)
+                || maintenanceRepository.existsByStudentId(id);
+
+        if (hasHistory) {
+            student.setStatus(StudentStatus.INACTIVE);
+            student.setUpdatedAt(LocalDateTime.now(clock));
+            if (student.getAccount() != null) {
+                student.getAccount().setStatus(AccountStatus.LOCKED);
+            }
+            return new DeleteResult(student.getId(), student.getStudentCode(), false, StudentStatus.INACTIVE,
+                    "Sinh viên đã có lịch sử cư trú/hợp đồng/thanh toán nên được chuyển sang trạng thái ngừng hoạt động (INACTIVE)");
+        }
+
+        Account linked = student.getAccount();
+        student.setAccount(null);
+        studentRepository.delete(student);
+        studentRepository.flush();
+        if (linked != null && linked.getRole() == AccountRole.STUDENT) {
+            accountRepository.delete(linked);
+        }
+        return new DeleteResult(id, student.getStudentCode(), true, null, "Đã xóa vĩnh viễn hồ sơ sinh viên");
+    }
+
+    private Map<Long, RoomAssignment> activeAssignmentByStudent() {
+        return assignmentRepository.findAllActive().stream()
+                .collect(Collectors.toMap(a -> a.getStudent().getId(), a -> a, (a, b) -> a));
+    }
+
+    private boolean matchesKeyword(Student s, String q) {
+        return contains(s.getStudentCode(), q)
+                || contains(s.getFullName(), q)
+                || contains(s.getPhoneNumber(), q)
+                || contains(s.getClassName(), q)
+                || contains(s.getEmail(), q);
+    }
+
+    private boolean contains(String value, String q) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(q);
+    }
+
+    private boolean matchesExact(String value, String expectedLower) {
+        return value != null && value.trim().toLowerCase(Locale.ROOT).equals(expectedLower);
+    }
+
+    private String normalizeLower(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String clean(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    private StudentResponse toResponse(Student s, RoomAssignment active) {
+        Room room = active == null ? null : active.getRoom();
+        Account account = s.getAccount();
+        return new StudentResponse(
+                s.getId(), s.getStudentCode(), s.getFullName(), s.getDateOfBirth(), s.getGender(),
+                s.getPhoneNumber(), s.getEmail(), s.getClassName(), s.getFaculty(), s.getAddress(),
+                s.getStatus(),
+                account == null ? null : account.getId(),
+                account == null ? null : account.getUsername(),
+                active != null,
+                room == null ? null : room.getId(),
+                room == null ? null : room.getRoomCode(),
+                room == null ? null : room.getRoomName(),
+                active == null ? null : active.getStartDate(),
+                s.getCreatedAt(), s.getUpdatedAt());
+    }
+}

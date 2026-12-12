@@ -19,4 +19,8 @@ public interface UtilityReadingRepository extends JpaRepository<UtilityReading, 
 
     @Query("select r from UtilityReading r join fetch r.room where r.billingPeriod = :period order by r.room.roomCode, r.utilityType")
     List<UtilityReading> findByBillingPeriod(@Param("period") String period);
+
+    boolean existsByRoomId(Long roomId);
+
+    boolean existsByRecordedById(Long accountId);
 }

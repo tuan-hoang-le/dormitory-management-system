@@ -11,4 +11,6 @@ public interface MaintenanceRequestHistoryRepository extends JpaRepository<Maint
 
     @Query("select h from MaintenanceRequestHistory h join fetch h.updatedBy where h.request.id = :requestId order by h.createdAt, h.id")
     List<MaintenanceRequestHistory> findByRequestId(@Param("requestId") Long requestId);
+
+    boolean existsByUpdatedById(Long accountId);
 }
