@@ -315,4 +315,13 @@ class BusinessFlowTest {
         mvc.perform(get("/api/reports/rooms").with(STAFF)).andExpect(status().isOk());
         mvc.perform(get("/api/reports/finance").with(STAFF)).andExpect(status().isForbidden());
     }
+
+    @Test
+    void tabShowingAnotherAccountIsRejected() throws Exception {
+        mvc.perform(get("/api/contracts").header("X-Account-Id", "4").with(ADMIN))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message", containsString("tài khoản khác")));
+        mvc.perform(get("/api/contracts").header("X-Account-Id", "1").with(ADMIN))
+                .andExpect(status().isOk());
+    }
 }

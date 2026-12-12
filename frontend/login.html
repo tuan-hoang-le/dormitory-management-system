@@ -36,6 +36,8 @@
       username.value = e.dataset.u; password.value = '123456';
     });
     const showErr = msg => { loginErr.textContent = msg; loginErr.classList.remove('d-none'); };
+    const pendingMsg = sessionStorage.getItem('ktx_login_msg');
+    if (pendingMsg) { sessionStorage.removeItem('ktx_login_msg'); showErr(pendingMsg); }
     loginForm.onsubmit = async e => {
       e.preventDefault();
       btnLogin.disabled = true;

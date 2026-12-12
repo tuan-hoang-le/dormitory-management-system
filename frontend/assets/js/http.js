@@ -5,16 +5,19 @@ const Http = {
       res = await fetch(url, {
         method,
         credentials: 'same-origin',
-        headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+        headers: Http.headers(body !== undefined),
         body: body !== undefined ? JSON.stringify(body) : undefined
       });
     } catch (e) {
       throw Http.offline();
     }
     if (res.status === 401 && !url.endsWith('/api/auth/login')) {
+      let msg = 'Phiên đăng nhập đã hết hạn';
+      try { msg = (await res.json()).message || msg; } catch (e) { }
       sessionStorage.removeItem('ktx_user');
+      sessionStorage.setItem('ktx_login_msg', msg);
       location.href = 'login.html';
-      throw new Error('Phiên đăng nhập đã hết hạn');
+      throw new Error(msg);
     }
     if (res.status === 204) return null;
     const text = await res.text();
@@ -22,6 +25,12 @@ const Http = {
     try { data = text ? JSON.parse(text) : null; } catch (e) { throw Http.offline(); }
     if (!res.ok) throw new Error((data && data.message) || `Lỗi ${res.status}`);
     return data;
+  },
+  headers(json) {
+    const h = json ? { 'Content-Type': 'application/json' } : {};
+    const u = JSON.parse(sessionStorage.getItem('ktx_user') || 'null');
+    if (u && u.remote && u.id != null) h['X-Account-Id'] = String(u.id);
+    return h;
   },
   offline() {
     const err = new Error('Không kết nối được máy chủ. Hãy chạy backend rồi mở trang qua http://localhost:8080');
