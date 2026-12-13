@@ -82,11 +82,12 @@
     title: 'Thêm nhân viên', submitText: 'Tạo nhân viên',
     body: `<div class="row g-3">
       ${UI.field('Họ tên', '<input name="fullName" class="form-control" maxlength="100" required>', 12)}
-      ${UI.field('Tên đăng nhập', '<input name="username" class="form-control" minlength="3" maxlength="50" required autocomplete="off">', 6)}
-      ${UI.field('Mật khẩu ban đầu', '<input name="password" type="password" class="form-control" minlength="6" maxlength="100" required autocomplete="new-password">', 6)}
+      ${UI.field('Tên đăng nhập', '<input name="username" class="form-control" minlength="3" maxlength="50" required autocomplete="username">', 6)}
+      ${UI.field('Mật khẩu ban đầu', '<input name="password" type="password" class="form-control" minlength="8" maxlength="100" required autocomplete="new-password">', 6, 'Tối thiểu 8 ký tự, có cả chữ và số')}
       <div class="col-12"><label class="form-label">Tòa phụ trách</label>${buildingChecks([])}</div>
     </div>`,
     onSubmit: async d => {
+      if (!/[A-Za-z]/.test(d.password) || !/\d/.test(d.password)) throw new Error('Mật khẩu phải có cả chữ và số');
       const acc = await Http.post('/api/accounts', { username: d.username.trim(), password: d.password, fullName: d.fullName.trim(), role: 'STAFF', studentId: null });
       const buildings = pickedBuildings(d);
       if (buildings.length) await Http.put(`/api/accounts/${acc.id}/buildings`, { buildings });
@@ -131,8 +132,9 @@
 
   const openPassword = s => UI.modal({
     title: `Đặt lại mật khẩu cho ${s.fullName}`, submitText: 'Đặt lại',
-    body: UI.field('Mật khẩu mới', '<input name="newPassword" type="password" class="form-control" minlength="6" maxlength="100" required autocomplete="new-password">'),
+    body: UI.field('Mật khẩu mới', '<input name="newPassword" type="password" class="form-control" minlength="8" maxlength="100" required autocomplete="new-password">', 12, 'Tối thiểu 8 ký tự, có cả chữ và số'),
     onSubmit: async d => {
+      if (!/[A-Za-z]/.test(d.newPassword) || !/\d/.test(d.newPassword)) throw new Error('Mật khẩu mới phải có cả chữ và số');
       await Http.put(`/api/accounts/${s.id}`, { fullName: s.fullName, role: 'STAFF', status: s.status, newPassword: d.newPassword, studentId: null });
       UI.toast('Đã đặt lại mật khẩu');
     }

@@ -19,6 +19,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import vn.edu.ktx.dms.domain.AccountStatus;
+import vn.edu.ktx.dms.repository.AccountRepository;
 
 import java.nio.charset.StandardCharsets;
 
@@ -26,12 +28,14 @@ import java.nio.charset.StandardCharsets;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    public static final String SESSION_AUTH_MARKER = "KTX_AUTH_SESSION";
     private static final String STUDENT = "STUDENT";
     private static final String STAFF = "STAFF";
     private static final String ADMIN = "ADMIN";
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository contextRepository) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository contextRepository,
+                                                   AccountRepository accountRepository) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .securityContext(ctx -> ctx.securityContextRepository(contextRepository))
@@ -65,7 +69,7 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, e) -> writeJson(res, HttpServletResponse.SC_UNAUTHORIZED, "Bạn cần đăng nhập"))
                         .accessDeniedHandler((req, res, e) -> writeJson(res, HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền thực hiện thao tác này")))
-                .addFilterBefore(sessionAccountGuard(), AuthorizationFilter.class)
+                .addFilterBefore(sessionAccountGuard(accountRepository), AuthorizationFilter.class)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable);
@@ -91,23 +95,50 @@ public class SecurityConfig {
     }
 
     /**
-     * Cookie phiên dùng chung cho mọi tab của trình duyệt. Nếu tab này hiển thị tài khoản A
-     * (header X-Account-Id) nhưng phiên đã bị tab khác đổi sang tài khoản B, từ chối request
-     * để tab A không hiển thị dữ liệu của B.
+     * Kiểm tra phiên mỗi request:
+     * 1) Nếu tab hiển thị tài khoản A (header X-Account-Id) nhưng phiên đã đổi sang B ở tab khác -> 401.
+     * 2) Đọc lại tài khoản từ DB để chắc chắn tài khoản chưa bị khóa hoặc đổi vai trò giữa phiên.
      */
-    private static OncePerRequestFilter sessionAccountGuard() {
+    private static OncePerRequestFilter sessionAccountGuard(AccountRepository accountRepository) {
         return new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest req, HttpServletResponse res,
                                             jakarta.servlet.FilterChain chain) throws jakarta.servlet.ServletException, java.io.IOException {
+                String path = req.getRequestURI();
+                if ("/api/auth/login".equals(path) || "/api/auth/register".equals(path) || "/api/auth/logout".equals(path)) {
+                    chain.doFilter(req, res);
+                    return;
+                }
                 String expected = req.getHeader("X-Account-Id");
                 var auth = SecurityContextHolder.getContext().getAuthentication();
-                if (expected != null && !expected.isBlank() && auth != null
-                        && auth.getPrincipal() instanceof AccountPrincipal principal
-                        && !expected.equals(String.valueOf(principal.accountId()))) {
-                    writeJson(res, HttpServletResponse.SC_UNAUTHORIZED,
-                            "Phiên đăng nhập đã chuyển sang tài khoản khác ở tab khác, vui lòng đăng nhập lại");
-                    return;
+                if (auth != null && auth.getPrincipal() instanceof AccountPrincipal principal) {
+                    if (expected != null && !expected.isBlank()
+                            && !expected.equals(String.valueOf(principal.accountId()))) {
+                        writeJson(res, HttpServletResponse.SC_UNAUTHORIZED,
+                                "Phiên đăng nhập đã chuyển sang tài khoản khác ở tab khác, vui lòng đăng nhập lại");
+                        return;
+                    }
+                    var opt = accountRepository.findById(principal.accountId());
+                    if (opt.isPresent()) {
+                        var acc = opt.get();
+                        if (acc.getStatus() != AccountStatus.ACTIVE || acc.getRole() != principal.role()) {
+                            var session = req.getSession(false);
+                            if (session != null) session.invalidate();
+                            SecurityContextHolder.clearContext();
+                            writeJson(res, HttpServletResponse.SC_UNAUTHORIZED,
+                                    "Tài khoản đã bị khóa hoặc thay đổi quyền, vui lòng đăng nhập lại");
+                            return;
+                        }
+                    } else {
+                        var session = req.getSession(false);
+                        if (session != null && Boolean.TRUE.equals(session.getAttribute(SESSION_AUTH_MARKER))) {
+                            session.invalidate();
+                            SecurityContextHolder.clearContext();
+                            writeJson(res, HttpServletResponse.SC_UNAUTHORIZED,
+                                    "Tài khoản không còn tồn tại, vui lòng đăng nhập lại");
+                            return;
+                        }
+                    }
                 }
                 chain.doFilter(req, res);
             }

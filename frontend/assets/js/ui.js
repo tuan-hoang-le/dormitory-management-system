@@ -98,14 +98,25 @@ const UI = {
         btn.disabled = false;
       }
     };
+    wrap.addEventListener('hide.bs.modal', () => {
+      if (wrap.contains(document.activeElement)) document.activeElement.blur();
+    });
     wrap.addEventListener('hidden.bs.modal', () => wrap.remove());
     if (onShown) wrap.addEventListener('shown.bs.modal', () => onShown(api));
     modal.show();
     return api;
   },
 
+  _fid: 0,
   field(label, input, col = 12, hint) {
-    return `<div class="col-md-${col}"><label class="form-label small fw-semibold">${label}</label>${input}${hint ? `<div class="form-text">${hint}</div>` : ''}</div>`;
+    const idMatch = input.match(/\bid="([^"]+)"/);
+    let id = idMatch ? idMatch[1] : null;
+    let html = input;
+    if (!id) {
+      id = `ui_fld_${++UI._fid}`;
+      html = input.replace(/<(input|select|textarea)\b/i, `<$1 id="${id}"`);
+    }
+    return `<div class="col-md-${col}"><label class="form-label small fw-semibold" for="${id}">${label}</label>${html}${hint ? `<div class="form-text">${hint}</div>` : ''}</div>`;
   },
 
   csv(filename, headers, rows) {

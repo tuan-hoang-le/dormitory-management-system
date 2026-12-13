@@ -36,7 +36,7 @@
   const spinner = '<div class="card-x text-center py-5"><span class="spinner-border"></span></div>';
   const fail = msg => `<div class="card-x text-center text-danger py-5">${UI.esc(msg)}</div>`;
   const chart = (id, cfg) => { if (charts[id]) charts[id].destroy(); const el = document.getElementById(id); if (el) charts[id] = new Chart(el, cfg); };
-  const select = (id, values, selected, all) => `<select id="${id}" class="form-select" style="width:auto"><option value="">${all}</option>${values.map(v => `<option value="${UI.esc(v)}" ${String(v) === String(selected) ? 'selected' : ''}>${UI.esc(v)}</option>`).join('')}</select>`;
+  const select = (id, values, selected, all, ariaLabel) => `<select id="${id}" class="form-select" aria-label="${UI.esc(ariaLabel || all)}" style="width:auto"><option value="">${all}</option>${values.map(v => `<option value="${UI.esc(v)}" ${String(v) === String(selected) ? 'selected' : ''}>${UI.esc(v)}</option>`).join('')}</select>`;
   const uniq = arr => [...new Set(arr.filter(v => v !== null && v !== undefined && v !== ''))].sort();
 
   const renderStudents = async () => {
@@ -61,7 +61,7 @@
             ${Object.keys(r.residingByFaculty).length ? '<canvas id="cFaculty" height="220"></canvas>' : '<div class="text-muted text-center py-5">Không có dữ liệu phù hợp</div>'}</div></div>
           <div class="col-lg-7"><div class="card-x h-100">
             <div class="d-flex justify-content-between align-items-center mb-2"><h3 class="h6 fw-bold mb-0">Danh sách sinh viên</h3>
-              <select id="sGroup" class="form-select form-select-sm" style="width:auto">${UI.options('group', state.group, 'Tất cả nhóm')}</select></div>
+              <select id="sGroup" class="form-select form-select-sm" aria-label="Lọc nhóm cư trú" style="width:auto">${UI.options('group', state.group, 'Tất cả nhóm')}</select></div>
             <div class="table-responsive" style="max-height:420px"><table class="table table-x table-sm">
               <thead><tr><th>Mã SV</th><th>Họ tên</th><th>Lớp</th><th>Khoa</th><th>Phòng</th><th>Nhóm</th></tr></thead>
               <tbody>${rows.map(s => `<tr><td>${UI.esc(s.studentCode)}</td><td>${UI.esc(s.fullName)}</td><td>${UI.esc(s.className || '—')}</td>
@@ -84,7 +84,7 @@
         <div class="card-x mb-3 d-flex flex-wrap gap-2">
           ${select('rFloor', uniq(data.allRooms.map(x => x.floorNumber)), state.floor, 'Tất cả tầng')}
           ${select('rType', uniq(data.allRooms.map(x => x.roomType)), state.roomType, 'Tất cả loại phòng')}
-          <select id="rStatus" class="form-select" style="width:auto">${UI.options('room', state.roomStatus, 'Tất cả trạng thái')}</select>
+          <select id="rStatus" class="form-select" aria-label="Lọc trạng thái phòng" style="width:auto">${UI.options('room', state.roomStatus, 'Tất cả trạng thái')}</select>
         </div>
         <div class="row g-3 mb-3">
           <div class="col-md-3">${UI.stat('bi-building', 'g1', r.totalRooms, `Tổng phòng · ${r.emptyRooms} trống hoàn toàn`)}</div>
@@ -121,21 +121,21 @@
       const hasData = Number(r.totalInvoiced) > 0 || Number(r.cashCollected) > 0;
       pane.innerHTML = `
         <div class="card-x mb-3 d-flex flex-wrap gap-2 align-items-center">
-          <select id="fPreset" class="form-select" style="width:auto">
+          <select id="fPreset" class="form-select" aria-label="Chọn nhanh khoảng thời gian" style="width:auto">
             <option value="">Khoảng tùy chọn</option><option value="month">Tháng này</option><option value="quarter">Quý này</option>
             <option value="year">Năm nay</option><option value="6m">6 tháng gần nhất</option></select>
-          <label class="small fw-semibold">Từ kỳ</label><input id="fFrom" type="month" class="form-control" style="width:auto" value="${state.from}">
-          <label class="small fw-semibold">đến kỳ</label><input id="fTo" type="month" class="form-control" style="width:auto" value="${state.to}">
+          <label class="small fw-semibold" for="fFrom">Từ kỳ</label><input id="fFrom" type="month" class="form-control" style="width:auto" value="${state.from}">
+          <label class="small fw-semibold" for="fTo">đến kỳ</label><input id="fTo" type="month" class="form-control" style="width:auto" value="${state.to}">
           <span class="small text-muted ms-2">Công nợ tính tại ngày ${UI.date(r.asOf)}</span>
         </div>
         ${hasData ? '' : '<div class="alert alert-secondary">Không có hóa đơn hoặc khoản thu nào trong khoảng thời gian đã chọn.</div>'}
         <div class="row g-3 mb-3">
-          <div class="col-md-4 col-xl-2">${UI.stat('bi-receipt', 'g1', UI.money(r.totalInvoiced), 'Tổng hóa đơn phát hành', 'fs-6')}</div>
-          <div class="col-md-4 col-xl-2">${UI.stat('bi-cash-stack', 'g2', UI.money(r.paidOnInvoices), 'Đã thu trên các hóa đơn', 'fs-6')}</div>
-          <div class="col-md-4 col-xl-2">${UI.stat('bi-exclamation-circle-fill', 'g4', UI.money(r.outstanding), 'Chưa thanh toán', 'fs-6')}</div>
-          <div class="col-md-4 col-xl-2">${UI.stat('bi-alarm-fill', 'g4', UI.money(r.overdueAmount), 'Quá hạn thanh toán', 'fs-6')}</div>
-          <div class="col-md-4 col-xl-2">${UI.stat('bi-percent', 'g3', `${UI.num(r.collectionRate)}%`, 'Tỷ lệ thu tiền', 'fs-6')}</div>
-          <div class="col-md-4 col-xl-2">${UI.stat('bi-wallet2', 'g2', UI.money(r.cashCollected), 'Thực thu trong khoảng (theo ngày trả)', 'fs-6')}</div>
+          <div class="col-md-6 col-xl-4">${UI.stat('bi-receipt', 'g1', UI.money(r.totalInvoiced), 'Tổng hóa đơn phát hành', 'fs-5')}</div>
+          <div class="col-md-6 col-xl-4">${UI.stat('bi-cash-stack', 'g2', UI.money(r.paidOnInvoices), 'Đã thu trên các hóa đơn', 'fs-5')}</div>
+          <div class="col-md-6 col-xl-4">${UI.stat('bi-exclamation-circle-fill', 'g4', UI.money(r.outstanding), 'Chưa thanh toán', 'fs-5')}</div>
+          <div class="col-md-6 col-xl-4">${UI.stat('bi-alarm-fill', 'g4', UI.money(r.overdueAmount), 'Quá hạn thanh toán', 'fs-5')}</div>
+          <div class="col-md-6 col-xl-4">${UI.stat('bi-percent', 'g3', `${UI.num(r.collectionRate)}%`, 'Tỷ lệ thu tiền', 'fs-5')}</div>
+          <div class="col-md-6 col-xl-4">${UI.stat('bi-wallet2', 'g2', UI.money(r.cashCollected), 'Thực thu trong khoảng (theo ngày trả)', 'fs-5')}</div>
         </div>
         <div class="row g-3 mb-3">
           <div class="col-lg-8"><div class="card-x h-100"><h3 class="h6 fw-bold">Phát hành và thực thu theo tháng</h3><canvas id="cMonthly" height="140"></canvas></div></div>
@@ -181,10 +181,10 @@
       pane.innerHTML = `
         <div class="card-x mb-3 d-flex flex-wrap gap-2 align-items-center">
           <div class="input-group" style="max-width:220px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-            <input id="aQ" class="form-control" placeholder="Mã phòng..." value="${UI.esc(state.aQ)}"></div>
+            <input id="aQ" class="form-control" aria-label="Tìm mã phòng" placeholder="Mã phòng..." value="${UI.esc(state.aQ)}"></div>
           ${select('aFloor', uniq(data.allRooms.map(x => x.floorNumber)), state.aFloor, 'Tất cả tầng')}
           ${select('aType', uniq(data.allRooms.map(x => x.roomType)), state.aType, 'Tất cả loại phòng')}
-          <label class="small fw-semibold ms-2">Còn ít nhất</label><input id="aMin" type="number" min="1" class="form-control" style="width:90px" value="${state.minFree}"><span class="small">chỗ</span>
+          <label class="small fw-semibold ms-2" for="aMin">Còn ít nhất</label><input id="aMin" type="number" min="1" class="form-control" style="width:90px" value="${state.minFree}"><span class="small">chỗ</span>
         </div>
         <div class="card-x"><h3 class="h6 fw-bold">Phòng còn chỗ (${rows.length})</h3>
           <div class="small text-muted mb-2">Không gồm phòng bảo trì hoặc ngừng sử dụng. Phòng "Đang ở" vẫn có thể còn chỗ.</div>

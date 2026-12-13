@@ -2,6 +2,7 @@ package vn.edu.ktx.dms.auth;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import vn.edu.ktx.dms.domain.AccountRole;
 import vn.edu.ktx.dms.domain.AccountStatus;
@@ -17,7 +18,8 @@ public final class AccountDtos {
             @NotBlank(message = "Vui lòng nhập tên đăng nhập")
             @Size(min = 3, max = 50, message = "Tên đăng nhập từ 3 đến 50 ký tự") String username,
             @NotBlank(message = "Vui lòng nhập mật khẩu")
-            @Size(min = 6, max = 100, message = "Mật khẩu từ 6 đến 100 ký tự") String password,
+            @Size(min = 8, max = 100, message = "Mật khẩu từ 8 đến 100 ký tự")
+            @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "Mật khẩu phải có cả chữ và số") String password,
             @NotBlank(message = "Vui lòng nhập họ tên")
             @Size(max = 100, message = "Họ tên tối đa 100 ký tự") String fullName,
             @NotNull(message = "Vui lòng chọn vai trò") AccountRole role,
@@ -30,7 +32,7 @@ public final class AccountDtos {
             @Size(max = 100, message = "Họ tên tối đa 100 ký tự") String fullName,
             @NotNull(message = "Vui lòng chọn vai trò") AccountRole role,
             @NotNull(message = "Vui lòng chọn trạng thái") AccountStatus status,
-            @Size(min = 6, max = 100, message = "Mật khẩu mới từ 6 đến 100 ký tự") String newPassword,
+            @Pattern(regexp = "^$|^(?=.*[A-Za-z])(?=.*\\d).{8,100}$", message = "Mật khẩu mới từ 8 đến 100 ký tự, có cả chữ và số") String newPassword,
             Long studentId
     ) {
     }

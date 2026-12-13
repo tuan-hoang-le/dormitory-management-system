@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import vn.edu.ktx.dms.domain.AssignmentStatus;
+import vn.edu.ktx.dms.domain.ContractStatus;
 import vn.edu.ktx.dms.domain.RegistrationStatus;
 
 import java.time.LocalDate;
@@ -77,6 +78,8 @@ public final class RegistrationDtos {
             Long id,
             Long contractId,
             String contractCode,
+            ContractStatus contractStatus,
+            boolean hasActiveContract,
             Long studentId,
             String studentCode,
             String studentName,

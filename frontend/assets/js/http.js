@@ -38,7 +38,7 @@ const Http = {
     return err;
   },
   get(url, params) {
-    const qs = params ? Object.entries(params).filter(([, v]) => v !== '' && v !== null && v !== undefined && v !== false)
+    const qs = params ? Object.entries(params).filter(([, v]) => v !== '' && v !== null && v !== undefined)
       .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&') : '';
     return this.request('GET', qs ? `${url}?${qs}` : url);
   },

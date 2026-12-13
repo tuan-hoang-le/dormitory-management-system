@@ -69,9 +69,14 @@ class FirstFourFeaturesTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(7)));
 
+        // Mật khẩu yếu (<8 ký tự hoặc thiếu chữ/số) -> 400 (T9)
+        mvc.perform(json(post("/api/accounts"),
+                        "{\"username\":\"weak01\",\"password\":\"123456\",\"fullName\":\"Yếu\",\"role\":\"STAFF\"}").with(ADMIN))
+                .andExpect(status().isBadRequest());
+
         // ADMIN tạo tài khoản nhân viên mới
         String created = mvc.perform(json(post("/api/accounts"),
-                        "{\"username\":\"staff02\",\"password\":\"123456\",\"fullName\":\"Nhân viên Hai\",\"role\":\"STAFF\"}").with(ADMIN))
+                        "{\"username\":\"staff02\",\"password\":\"Staff1234\",\"fullName\":\"Nhân viên Hai\",\"role\":\"STAFF\"}").with(ADMIN))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
@@ -79,14 +84,14 @@ class FirstFourFeaturesTest {
 
         // Trùng username -> 409
         mvc.perform(json(post("/api/accounts"),
-                        "{\"username\":\"staff02\",\"password\":\"123456\",\"fullName\":\"Trùng\",\"role\":\"STAFF\"}").with(ADMIN))
+                        "{\"username\":\"staff02\",\"password\":\"Staff1234\",\"fullName\":\"Trùng\",\"role\":\"STAFF\"}").with(ADMIN))
                 .andExpect(status().isConflict());
 
         // Khóa tài khoản -> đăng nhập bị từ chối (403)
         mvc.perform(json(post("/api/accounts/" + newId + "/status"), "{\"status\":\"LOCKED\"}").with(ADMIN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("LOCKED"));
-        mvc.perform(json(post("/api/auth/login"), "{\"username\":\"staff02\",\"password\":\"123456\"}"))
+        mvc.perform(json(post("/api/auth/login"), "{\"username\":\"staff02\",\"password\":\"Staff1234\"}"))
                 .andExpect(status().isForbidden());
 
         // Mở khóa và đổi vai trò
@@ -121,7 +126,7 @@ class FirstFourFeaturesTest {
 
         // Thêm sinh viên mới kèm tài khoản
         String created = mvc.perform(json(post("/api/students"),
-                        "{\"studentCode\":\"SV099\",\"fullName\":\"Phạm Thị Mới\",\"gender\":\"Nữ\",\"className\":\"CNTT03\",\"faculty\":\"CNTT\",\"createAccount\":true,\"password\":\"123456\"}").with(STAFF))
+                        "{\"studentCode\":\"SV099\",\"fullName\":\"Phạm Thị Mới\",\"gender\":\"Nữ\",\"className\":\"CNTT03\",\"faculty\":\"CNTT\",\"createAccount\":true,\"password\":\"Student123\"}").with(STAFF))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.residing").value(false))
                 .andExpect(jsonPath("$.username").value("sv099"))
@@ -170,8 +175,10 @@ class FirstFourFeaturesTest {
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         String newRoomId = String.valueOf(JsonPath.<Integer>read(created, "$.id"));
 
-        // Kiểm tra phòng còn chỗ
+        // Kiểm tra phòng còn chỗ (C4: SV đang ở phòng A101 không xem được phòng khác)
         mvc.perform(get("/api/rooms/4/availability").with(SV001))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/rooms/4/availability").with(STAFF))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.available").value(false)); // B202 đang MAINTENANCE
         mvc.perform(get("/api/rooms/1/availability").with(SV001))
@@ -217,7 +224,7 @@ class FirstFourFeaturesTest {
 
         // Tạo tài khoản cho SV004 (đang chưa có phòng)
         String acc = mvc.perform(json(post("/api/accounts"),
-                        "{\"username\":\"sv004\",\"password\":\"123456\",\"fullName\":\"Phạm Minh Dũng\",\"role\":\"STUDENT\",\"studentId\":4}").with(ADMIN))
+                        "{\"username\":\"sv004\",\"password\":\"Student123\",\"fullName\":\"Phạm Minh Dũng\",\"role\":\"STUDENT\",\"studentId\":4}").with(ADMIN))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         Long sv004AccId = ((Number) JsonPath.read(acc, "$.id")).longValue();
@@ -247,12 +254,17 @@ class FirstFourFeaturesTest {
                 .andExpect(jsonPath("$.status").value("OCCUPIED"))
                 .andExpect(jsonPath("$.occupied").value(1));
 
-        // Chuyển SV004 từ A102 (id=2) sang C301 (id=5, đang EMPTY)
+        // Chuyển SV004 từ A102 (id=2) sang C301 (id=5, đang EMPTY) -> T2: không copy registrationId
         mvc.perform(json(post("/api/assignments/transfer"),
                         "{\"studentId\":4,\"newRoomId\":5,\"reason\":\"Đổi sang phòng đôi\"}").with(STAFF))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.roomCode").value("C301"))
+                .andExpect(jsonPath("$.registrationId").value(nullValue()))
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
+        // Đơn đăng ký cũ vẫn giữ phòng được phân ban đầu (A102)
+        mvc.perform(get("/api/registrations").with(SV004))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].assignedRoomCode").value("A102"));
 
         // A102 trở về EMPTY, C301 lên OCCUPIED, lịch sử phân phòng của SV004 có 2 bản ghi (1 ACTIVE, 1 ENDED)
         mvc.perform(get("/api/rooms/2/availability").with(STAFF))
@@ -272,5 +284,100 @@ class FirstFourFeaturesTest {
                 .andExpect(jsonPath("$.status").value("ENDED"));
         mvc.perform(get("/api/rooms/5/availability").with(STAFF))
                 .andExpect(jsonPath("$.status").value("EMPTY"));
+    }
+
+    @Test
+    void auditBugFixesAreEnforced() throws Exception {
+        RequestPostProcessor STAFF_AB = as(2L, "staff", "Nguyễn Thị Lan", AccountRole.STAFF, null);
+
+        // C1: Chặn trả phòng trực tiếp khi sinh viên còn hợp đồng ACTIVE (SV001 -> HD2026-0001)
+        mvc.perform(json(post("/api/assignments/checkout"), "{\"studentId\":1,\"reason\":\"Trả sớm\"}").with(ADMIN))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("hợp đồng hiệu lực")));
+        mvc.perform(get("/api/assignments").param("studentId", "1").with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].hasActiveContract").value(true));
+
+        // C2: Xóa tài khoản chỉ có tham chiếu ở staff_buildings -> tự chuyển sang LOCKED (không lỗi 409)
+        String staffBody = mvc.perform(json(post("/api/accounts"),
+                        "{\"username\":\"staff_b\",\"password\":\"Staff1234\",\"fullName\":\"NV Tòa B\",\"role\":\"STAFF\"}").with(ADMIN))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String staffBId = String.valueOf(JsonPath.<Integer>read(staffBody, "$.id"));
+        mvc.perform(json(put("/api/accounts/" + staffBId + "/buildings"), "{\"buildings\":[\"B\"]}").with(ADMIN))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/api/accounts/" + staffBId).with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted").value(false))
+                .andExpect(jsonPath("$.status").value("LOCKED"));
+
+        // C5: Tài khoản đã bị khóa -> phiên hiện có bị từ chối ngay (401)
+        RequestPostProcessor LOCKED_STAFF = as(Long.parseLong(staffBId), "staff_b", "NV Tòa B", AccountRole.STAFF, null);
+        mvc.perform(get("/api/rooms").with(LOCKED_STAFF))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message", containsString("bị khóa")));
+
+        // C4: Nhân viên tòa A, B không xem được phòng tòa C qua availability và không thao tác SV/đơn tòa C
+        mvc.perform(get("/api/rooms/5/availability").with(STAFF_AB))
+                .andExpect(status().isForbidden());
+        String acc4 = mvc.perform(json(post("/api/accounts"),
+                        "{\"username\":\"sv004_c\",\"password\":\"Student123\",\"fullName\":\"Dũng\",\"role\":\"STUDENT\",\"studentId\":4}").with(ADMIN))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        Long acc4Id = ((Number) JsonPath.read(acc4, "$.id")).longValue();
+        RequestPostProcessor SV004 = as(acc4Id, "sv004_c", "Dũng", AccountRole.STUDENT, 4L);
+        String regC = mvc.perform(json(post("/api/registrations"), "{\"preferredRoomId\":5}").with(SV004))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String regCId = String.valueOf(JsonPath.<Integer>read(regC, "$.id"));
+        // STAFF_AB không thấy và không từ chối được đơn tòa C
+        mvc.perform(get("/api/registrations").with(STAFF_AB))
+                .andExpect(jsonPath("$[*].id", not(hasItem(Integer.parseInt(regCId)))));
+        mvc.perform(json(post("/api/registrations/" + regCId + "/reject"), "{\"reason\":\"Không hợp lệ\"}").with(STAFF_AB))
+                .andExpect(status().isForbidden());
+        // Duyệt SV004 vào C301 (tòa C) -> STAFF_AB không thấy/sửa được SV004
+        mvc.perform(json(post("/api/registrations/" + regCId + "/approve"), "{}").with(ADMIN))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/students").with(STAFF_AB))
+                .andExpect(jsonPath("$[*].studentCode", not(hasItem("SV004"))));
+        mvc.perform(get("/api/students/4").with(STAFF_AB))
+                .andExpect(status().isForbidden());
+
+        // C3: Xóa hẳn SV chưa có lịch sử nhưng tài khoản có thông báo (signUp tạo tài khoản + notification)
+        mvc.perform(json(post("/api/auth/register"),
+                        "{\"studentCode\":\"SV088\",\"fullName\":\"Test Xóa\",\"dateOfBirth\":\"2005-05-05\",\"email\":\"sv088@student.edu.vn\",\"username\":\"sv088test\",\"password\":\"Student123\"}"))
+                .andExpect(status().isCreated());
+        String list88 = mvc.perform(get("/api/students").param("q", "SV088").with(ADMIN))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String stu88Id = String.valueOf(JsonPath.<Integer>read(list88, "$[0].id"));
+        mvc.perform(delete("/api/students/" + stu88Id).with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted").value(true));
+
+        // T3: Báo cáo phòng bảo trì B202 có free = 0
+        mvc.perform(get("/api/reports/rooms").with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rooms[?(@.roomCode=='B202')].free", contains(0)));
+
+        // T4: Tổng quan hiển thị sự cố ưu tiên cao đang xử lý (YC261128-0002)
+        mvc.perform(get("/api/dashboard").with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.urgentRequests[*].requestCode", hasItem("YC261128-0002")));
+
+        // T6 & L4: Hợp đồng hết hạn HD2025-0004 giữ mã phòng A102; hợp đồng bản nháp HD2026-0005 có daysRemaining = null
+        mvc.perform(get("/api/contracts").with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.contractCode=='HD2025-0004')].roomCode", contains("A102")))
+                .andExpect(jsonPath("$[?(@.contractCode=='HD2026-0005')].daysRemaining", contains(nullValue())));
+
+        // T10: Không gắn tài khoản vào hồ sơ sinh viên INACTIVE
+        mvc.perform(delete("/api/students/6").with(ADMIN)).andExpect(status().isOk());
+        mvc.perform(json(post("/api/accounts"),
+                        "{\"username\":\"sv006_inactive\",\"password\":\"Student123\",\"fullName\":\"Khôi\",\"role\":\"STUDENT\",\"studentId\":6}").with(ADMIN))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("ngừng hoạt động")));
+
+        // L10: Mã phòng bắt đầu bằng số mà bỏ trống tòa -> 400
+        mvc.perform(json(post("/api/rooms"), "{\"roomCode\":\"101\",\"capacity\":4}").with(ADMIN))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("tòa nhà")));
     }
 }

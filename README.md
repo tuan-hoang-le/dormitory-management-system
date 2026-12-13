@@ -48,10 +48,12 @@ cd backend; $env:DB_INIT="always"; .\mvnw.cmd spring-boot:run
 cd backend; .\mvnw.cmd spring-boot:run
 ```
 
-**Đã có database từ phiên bản trước** (chưa có phân khu / đề xuất): chạy một lần
+**Đã có database từ phiên bản trước** (do backend dùng `ddl-auto: validate`, cần chạy đủ cả 3 file migration theo đúng thứ tự):
 
 ```powershell
 cmd /c "C:\xampp\mysql\bin\mysql.exe -u root dormitory_db < database\migrations\2026-12-12_phan-khu_de-xuat-duyet.sql"
+cmd /c "C:\xampp\mysql\bin\mysql.exe -u root dormitory_db < database\migrations\2026-12-12_thong-bao.sql"
+cmd /c "C:\xampp\mysql\bin\mysql.exe -u root dormitory_db < database\migrations\2026-12-13_yeu-cau-hop-dong_xac-nhan-chuyen-khoan.sql"
 ```
 
 Mở http://localhost:8080 · Tài khoản mẫu (mật khẩu `123456`):
@@ -64,7 +66,9 @@ Mở http://localhost:8080 · Tài khoản mẫu (mật khẩu `123456`):
 | `sv001`, `sv002`, `sv003`, `sv005` | Sinh viên | Sinh viên mới tự đăng ký ở `register.html` |
 
 Biến môi trường hữu ích: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_POOL_SIZE`, `TOMCAT_MAX_THREADS`,
-`BANK_BIN`, `BANK_NAME`, `BANK_ACCOUNT_NO`, `BANK_ACCOUNT_NAME` (tài khoản nhận tiền cho mã VietQR — mặc định là tài khoản mẫu, **phải đổi** trước khi dùng thật).
+`BANK_BIN`, `BANK_NAME`, `BANK_ACCOUNT_NO`, `BANK_ACCOUNT_NAME`.
+
+> **Lưu ý VietQR:** `BANK_ACCOUNT_NO` mặc định là `0000000000` (tài khoản mẫu trong `application.yml`). Khi demo hoặc triển khai thật, **bắt buộc** đặt biến môi trường `BANK_ACCOUNT_NO` (và `BANK_BIN`, `BANK_NAME`, `BANK_ACCOUNT_NAME`) bằng số tài khoản nhận tiền thật.
 
 ## Kiểm thử
 

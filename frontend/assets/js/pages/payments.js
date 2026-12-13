@@ -19,9 +19,9 @@
         <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
           <div class="d-flex flex-wrap gap-2">
             ${isStaff ? `<div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-              <input id="fQ" class="form-control" placeholder="Mã hóa đơn, mã HĐ, mã SV, họ tên..."></div>` : ''}
-            <input id="fPeriod" type="month" class="form-control" style="width:auto" title="Kỳ thanh toán">
-            <select id="fStatus" class="form-select" style="width:auto">${UI.options('invoice', '', 'Tất cả trạng thái')}</select>
+              <input id="fQ" class="form-control" aria-label="Tìm kiếm hóa đơn" placeholder="Mã hóa đơn, mã HĐ, mã SV, họ tên..."></div>` : ''}
+            <input id="fPeriod" type="month" class="form-control" aria-label="Kỳ thanh toán" style="width:auto" title="Kỳ thanh toán">
+            <select id="fStatus" class="form-select" aria-label="Lọc trạng thái hóa đơn" style="width:auto">${UI.options('invoice', '', 'Tất cả trạng thái')}</select>
             <div class="form-check align-self-center ms-1"><input class="form-check-input" type="checkbox" id="fOverdue"><label class="form-check-label" for="fOverdue">Quá hạn</label></div>
           </div>
           ${isStaff ? `<div class="d-flex gap-2">
@@ -37,7 +37,7 @@
     <div data-pane="readings" class="d-none">
       <div class="card-x">
         <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
-          <div class="d-flex gap-2 align-items-center"><label class="small fw-semibold">Kỳ</label><input id="rPeriod" type="month" class="form-control" style="width:auto" value="${state.readingPeriod}"></div>
+          <div class="d-flex gap-2 align-items-center"><label class="small fw-semibold" for="rPeriod">Kỳ</label><input id="rPeriod" type="month" class="form-control" style="width:auto" value="${state.readingPeriod}"></div>
           <button class="btn btn-primary" id="btnReading"><i class="bi bi-plus-lg me-1"></i>Ghi chỉ số</button>
         </div>
         <div class="table-responsive"><table class="table table-x">
@@ -121,8 +121,8 @@
         </tfoot>
       </table>
       ${editable ? `<div class="row g-2 align-items-end mb-3" id="addItemRow">
-        <div class="col-md-6"><label class="form-label small fw-semibold">Thêm khoản phí khác</label><input class="form-control" id="itemDesc" placeholder="VD: Phí gửi xe" maxlength="255"></div>
-        <div class="col-md-4"><input class="form-control" id="itemAmount" type="number" min="1" step="1000" placeholder="Số tiền"></div>
+        <div class="col-md-6"><label class="form-label small fw-semibold" for="itemDesc">Thêm khoản phí khác</label><input class="form-control" id="itemDesc" placeholder="VD: Phí gửi xe" maxlength="255"></div>
+        <div class="col-md-4"><label class="form-label small fw-semibold" for="itemAmount">Số tiền (₫)</label><input class="form-control" id="itemAmount" type="number" min="1" step="1000" placeholder="Số tiền"></div>
         <div class="col-md-2"><button type="button" class="btn btn-outline-primary w-100" id="itemAdd">Thêm</button></div></div>` : ''}
       <h6 class="fw-bold">Lịch sử thanh toán</h6>
       <table class="table table-x table-sm"><thead><tr><th>Thời điểm</th><th class="text-end">Số tiền</th><th>Phương thức</th><th>Mã giao dịch</th><th>Người ghi nhận</th></tr></thead>

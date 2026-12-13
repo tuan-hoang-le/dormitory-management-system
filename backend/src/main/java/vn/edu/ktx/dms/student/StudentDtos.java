@@ -54,7 +54,7 @@ public final class StudentDtos {
             @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự") String address,
             Boolean createAccount,
             @Size(max = 50, message = "Tên đăng nhập tối đa 50 ký tự") String username,
-            @Size(min = 6, max = 100, message = "Mật khẩu từ 6 đến 100 ký tự") String password
+            @Pattern(regexp = "^$|^(?=.*[A-Za-z])(?=.*\\d).{8,100}$", message = "Mật khẩu từ 8 đến 100 ký tự, có cả chữ và số") String password
     ) {
     }
 

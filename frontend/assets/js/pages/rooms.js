@@ -12,9 +12,9 @@
         <div class="d-flex flex-wrap gap-2 align-items-center">
           <div class="input-group" style="max-width:260px">
             <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-            <input id="fQ" class="form-control" placeholder="Mã phòng, tên phòng...">
+            <input id="fQ" class="form-control" aria-label="Tìm kiếm phòng" placeholder="Mã phòng, tên phòng...">
           </div>
-          <select id="fStatus" class="form-select" style="width:auto">${UI.options('room', '', 'Tất cả trạng thái')}</select>
+          <select id="fStatus" class="form-select" aria-label="Lọc trạng thái phòng" style="width:auto">${UI.options('room', '', 'Tất cả trạng thái')}</select>
           <div class="form-check ms-1">
             <input class="form-check-input" type="checkbox" id="fAvail">
             <label class="form-check-label" for="fAvail">Chỉ phòng còn chỗ</label>
@@ -24,7 +24,7 @@
       </div>
       <div class="table-responsive"><table class="table table-x">
         <thead><tr><th>Mã phòng</th><th>Tòa</th><th>Tên / Loại phòng</th><th>Tầng</th><th>Sức chứa & Đang ở</th><th>Còn trống</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
-        <tbody id="tbody">${UI.loading(7)}</tbody></table></div>
+        <tbody id="tbody">${UI.loading(8)}</tbody></table></div>
       <div class="text-muted small mt-2" id="count"></div>
     </div>`;
 
@@ -46,7 +46,9 @@
     html += b('edit', 'bi-pencil-square', 'Chỉnh sửa');
     html += r.status === 'MAINTENANCE' || r.status === 'INACTIVE'
       ? b('activate', 'bi-check-circle', 'Đưa phòng hoạt động lại', 'text-success')
-      : b('maint', 'bi-wrench', 'Chuyển sang bảo trì', 'text-warning');
+      : (r.occupied > 0
+        ? `<button class="btn btn-sm btn-light" disabled title="Phòng đang có người ở, không thể chuyển sang bảo trì"><i class="bi bi-wrench text-muted"></i></button>`
+        : b('maint', 'bi-wrench', 'Chuyển sang bảo trì', 'text-warning'));
     html += b('delete', 'bi-trash', 'Xóa phòng', 'text-danger');
     return html;
   };
@@ -65,13 +67,13 @@
   };
 
   const load = async () => {
-    tbody.innerHTML = UI.loading(7);
+    tbody.innerHTML = UI.loading(8);
     try {
       const url = state.availableOnly ? '/api/rooms/available' : '/api/rooms';
       state.rows = await Http.get(url, { q: state.q, status: state.availableOnly ? '' : state.status });
       render();
     } catch (e) {
-      tbody.innerHTML = UI.errorRow(7, e.message);
+      tbody.innerHTML = UI.errorRow(8, e.message);
     }
   };
 
@@ -190,7 +192,7 @@ function StudentRooms(root) {
           <div class="d-flex align-items-center gap-3">
             <div class="stat-icon g1" style="width:56px;height:56px;border-radius:14px;display:grid;place-items:center;font-size:1.5rem;color:#fff"><i class="bi bi-door-open-fill"></i></div>
             <div><div class="small text-muted">Bạn đang ở</div><div class="fs-3 fw-bold">Phòng ${UI.esc(r.roomCode)}</div>
-              <div class="text-muted">${UI.esc(r.roomName || '')}${r.building ? ' · Tòa ' + UI.esc(r.building) : ''}</div></div>
+              <div class="text-muted">${[r.roomType, r.building ? 'Tòa ' + r.building : ''].filter(Boolean).map(UI.esc).join(' · ')}</div></div>
           </div>
           ${UI.badge('room', r.status)}
         </div>

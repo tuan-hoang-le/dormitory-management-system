@@ -9,6 +9,7 @@ import vn.edu.ktx.dms.registration.RegistrationDtos.*;
 import vn.edu.ktx.dms.repository.*;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.StaffScope;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -27,6 +28,7 @@ public class RegistrationService {
     private final RoomRepository roomRepository;
     private final RoomAssignmentService assignmentService;
     private final CurrentUser currentUser;
+    private final StaffScope staffScope;
     private final vn.edu.ktx.dms.notification.NotificationService notifications;
     private final Clock clock;
 
@@ -44,7 +46,9 @@ public class RegistrationService {
                 .collect(Collectors.toMap(RoomAssignment::getRegistrationId, RoomAssignment::getRoom, (a, b) -> a));
 
         String q = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        java.util.Set<String> scope = staffScope.buildings();
         return list.stream()
+                .filter(r -> StaffScope.allows(scope, r.getPreferredRoom()))
                 .filter(r -> status == null || r.getStatus() == status)
                 .filter(r -> q.isEmpty()
                         || r.getStudent().getStudentCode().toLowerCase(Locale.ROOT).contains(q)
@@ -109,6 +113,9 @@ public class RegistrationService {
     public RegistrationResponse approve(Long id, ApproveRequest req) {
         RoomRegistration registration = registrationRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy yêu cầu đăng ký"));
+        if (registration.getPreferredRoom() != null) {
+            staffScope.require(registration.getPreferredRoom());
+        }
         if (registration.getStatus() != RegistrationStatus.PENDING) {
             throw BusinessException.conflict("Yêu cầu đăng ký đã được xử lý (trạng thái: " + registration.getStatus() + ")");
         }
@@ -143,6 +150,9 @@ public class RegistrationService {
     public RegistrationResponse reject(Long id, RejectRequest req) {
         RoomRegistration registration = registrationRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy yêu cầu đăng ký"));
+        if (registration.getPreferredRoom() != null) {
+            staffScope.require(registration.getPreferredRoom());
+        }
         if (registration.getStatus() != RegistrationStatus.PENDING) {
             throw BusinessException.conflict("Yêu cầu đăng ký đã được xử lý (trạng thái: " + registration.getStatus() + ")");
         }

@@ -14,10 +14,10 @@
         <div class="d-flex flex-wrap gap-2">
           <div class="input-group" style="max-width:280px">
             <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-            <input id="fQ" class="form-control" placeholder="Tên đăng nhập, họ tên...">
+            <input id="fQ" class="form-control" aria-label="Tìm kiếm tài khoản" placeholder="Tên đăng nhập, họ tên...">
           </div>
-          <select id="fRole" class="form-select" style="width:auto">${UI.options('role', '', 'Tất cả vai trò')}</select>
-          <select id="fStatus" class="form-select" style="width:auto">${UI.options('accountStatus', '', 'Tất cả trạng thái')}</select>
+          <select id="fRole" class="form-select" aria-label="Lọc vai trò" style="width:auto">${UI.options('role', '', 'Tất cả vai trò')}</select>
+          <select id="fStatus" class="form-select" aria-label="Lọc trạng thái tài khoản" style="width:auto">${UI.options('accountStatus', '', 'Tất cả trạng thái')}</select>
         </div>
         <button class="btn btn-primary" id="btnAdd"><i class="bi bi-plus-lg me-1"></i>Thêm tài khoản</button>
       </div>
@@ -76,23 +76,38 @@
       ${students.map(s => `<option value="${s.id}" ${s.id == currentId ? 'selected' : ''}>${UI.esc(s.studentCode)} - ${UI.esc(s.fullName)}</option>`).join('')}
     </select>`;
 
+  const wireRoleStudentToggle = (m, fixedRole) => {
+    const roleEl = m.form.querySelector('select[name="role"]');
+    const stuEl = m.form.querySelector('select[name="studentId"]');
+    const sync = () => {
+      const role = fixedRole || (roleEl ? roleEl.value : '');
+      const isStu = role === 'STUDENT';
+      stuEl.disabled = !isStu;
+      if (!isStu) stuEl.value = '';
+    };
+    if (roleEl && !fixedRole) roleEl.addEventListener('change', sync);
+    sync();
+  };
+
   const openCreate = async () => {
     let students = [];
-    try { students = (await Http.get('/api/students')).filter(s => !s.accountId); }
+    try { students = (await Http.get('/api/students', { status: 'ACTIVE' })).filter(s => !s.accountId); }
     catch (e) { UI.toast(e.message, 'error'); return; }
     UI.modal({
       title: 'Thêm tài khoản mới', submitText: 'Tạo tài khoản',
       body: `<div class="row g-3">
-        ${UI.field('Tên đăng nhập', '<input name="username" class="form-control" minlength="3" maxlength="50" required>', 6)}
-        ${UI.field('Mật khẩu', '<input name="password" type="password" class="form-control" minlength="6" maxlength="100" required>', 6)}
+        ${UI.field('Tên đăng nhập', '<input name="username" class="form-control" minlength="3" maxlength="50" required autocomplete="username">', 6)}
+        ${UI.field('Mật khẩu', '<input name="password" type="password" class="form-control" minlength="8" maxlength="100" required autocomplete="new-password">', 6, 'Tối thiểu 8 ký tự, có cả chữ và số')}
         ${UI.field('Họ tên', '<input name="fullName" class="form-control" maxlength="100" required>', 6)}
         ${UI.field('Vai trò', `<select name="role" class="form-select" required>${UI.options('role', 'STAFF')}</select>`, 6)}
-        ${UI.field('Liên kết hồ sơ sinh viên (chỉ cho vai trò STUDENT)', studentSelectHtml(students, null), 12)}
+        ${UI.field('Liên kết hồ sơ sinh viên (chỉ cho vai trò Sinh viên)', studentSelectHtml(students, null), 12)}
       </div>`,
+      onShown: m => wireRoleStudentToggle(m),
       onSubmit: async d => {
+        if (!/[A-Za-z]/.test(d.password) || !/\d/.test(d.password)) throw new Error('Mật khẩu phải có cả chữ và số');
         await Http.post('/api/accounts', {
           username: d.username.trim(), password: d.password, fullName: d.fullName.trim(),
-          role: d.role, studentId: d.studentId ? Number(d.studentId) : null
+          role: d.role, studentId: d.role === 'STUDENT' && d.studentId ? Number(d.studentId) : null
         });
         UI.toast('Đã tạo tài khoản thành công');
         load();
@@ -102,7 +117,7 @@
 
   const openEdit = async a => {
     let students = [];
-    try { students = (await Http.get('/api/students')).filter(s => !s.accountId || s.accountId === a.id); }
+    try { students = (await Http.get('/api/students')).filter(s => (s.status === 'ACTIVE' && !s.accountId) || s.accountId === a.id); }
     catch (e) { UI.toast(e.message, 'error'); return; }
     const isSelf = a.id === user.id;
     UI.modal({
@@ -111,16 +126,21 @@
         ${UI.field('Họ tên', `<input name="fullName" class="form-control" maxlength="100" value="${UI.esc(a.fullName)}" required>`, 12)}
         ${UI.field('Vai trò', `<select name="role" class="form-select" ${isSelf ? 'disabled' : ''}>${UI.options('role', a.role)}</select>`, 6)}
         ${UI.field('Trạng thái', `<select name="status" class="form-select" ${isSelf ? 'disabled' : ''}>${UI.options('accountStatus', a.status)}</select>`, 6)}
-        ${UI.field('Đặt lại mật khẩu mới (để trống nếu giữ nguyên)', '<input name="newPassword" type="password" class="form-control" minlength="6" maxlength="100">', 12)}
-        ${UI.field('Sinh viên liên kết (chỉ cho STUDENT)', studentSelectHtml(students, a.studentId), 12)}
+        ${UI.field('Đặt lại mật khẩu mới (để trống nếu giữ nguyên)', '<input name="newPassword" type="password" class="form-control" minlength="8" maxlength="100" autocomplete="new-password">', 12, 'Nếu đặt lại: tối thiểu 8 ký tự, có cả chữ và số')}
+        ${UI.field('Sinh viên liên kết (chỉ cho vai trò Sinh viên)', studentSelectHtml(students, a.studentId), 12)}
       </div>`,
+      onShown: m => wireRoleStudentToggle(m, isSelf ? a.role : null),
       onSubmit: async d => {
+        if (d.newPassword && (!/[A-Za-z]/.test(d.newPassword) || !/\d/.test(d.newPassword))) {
+          throw new Error('Mật khẩu mới phải có cả chữ và số');
+        }
+        const role = isSelf ? a.role : d.role;
         await Http.put(`/api/accounts/${a.id}`, {
           fullName: d.fullName.trim(),
-          role: isSelf ? a.role : d.role,
+          role,
           status: isSelf ? a.status : d.status,
           newPassword: d.newPassword || null,
-          studentId: d.studentId ? Number(d.studentId) : null
+          studentId: role === 'STUDENT' && d.studentId ? Number(d.studentId) : null
         });
         UI.toast('Đã cập nhật tài khoản');
         load();

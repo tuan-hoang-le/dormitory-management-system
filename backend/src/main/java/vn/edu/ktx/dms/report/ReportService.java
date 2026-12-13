@@ -164,7 +164,7 @@ public class ReportService {
                 .sorted(Comparator.comparing(Room::getRoomCode))
                 .map(r -> {
                     long occupied = occupancy.getOrDefault(r.getId(), 0L);
-                    long free = Math.max(0, r.getCapacity() - occupied);
+                    long free = r.acceptsResidents() ? Math.max(0, r.getCapacity() - occupied) : 0;
                     boolean full = r.acceptsResidents() && occupied >= r.getCapacity();
                     return new RoomRow(r.getId(), r.getRoomCode(), r.getRoomName(), r.getRoomType(), r.getFloorNumber(),
                             r.getCapacity(), occupied, free, r.getStatus(), full);

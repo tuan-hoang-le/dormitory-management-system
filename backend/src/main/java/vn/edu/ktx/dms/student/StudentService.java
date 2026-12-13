@@ -5,11 +5,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import vn.edu.ktx.dms.auth.AccountService;
 import vn.edu.ktx.dms.common.BusinessException;
 import vn.edu.ktx.dms.domain.*;
 import vn.edu.ktx.dms.repository.*;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.StaffScope;
 import vn.edu.ktx.dms.student.StudentDtos.*;
 
 import java.time.Clock;
@@ -33,17 +35,22 @@ public class StudentService {
     private final MaintenanceRequestRepository maintenanceRepository;
     private final PasswordEncoder passwordEncoder;
     private final CurrentUser currentUser;
+    private final StaffScope staffScope;
+    private final AccountService accountService;
     private final Clock clock;
 
     @Transactional(readOnly = true)
     public List<StudentResponse> list(String keyword, String faculty, String className,
                                       StudentStatus status, Boolean residing, Long roomId) {
         Map<Long, RoomAssignment> activeMap = activeAssignmentByStudent();
+        java.util.Set<String> scope = staffScope.buildings();
+        Map<Long, String> buildingByStudent = scope == null ? Map.of() : staffScope.buildingByStudent();
         String q = normalizeLower(keyword);
         String fac = normalizeLower(faculty);
         String cls = normalizeLower(className);
 
         return studentRepository.findAllWithAccount().stream()
+                .filter(s -> StaffScope.allowsStudent(scope, buildingByStudent, s.getId()))
                 .filter(s -> status == null || s.getStatus() == status)
                 .filter(s -> fac.isEmpty() || matchesExact(s.getFaculty(), fac))
                 .filter(s -> cls.isEmpty() || matchesExact(s.getClassName(), cls))
@@ -68,6 +75,9 @@ public class StudentService {
         AccountPrincipal user = currentUser.get();
         if (user.isStudent() && !id.equals(user.studentId())) {
             throw BusinessException.forbidden("Bạn chỉ được xem thông tin hồ sơ của chính mình");
+        }
+        if (!user.isStudent()) {
+            staffScope.requireStudent(id);
         }
         Student student = studentRepository.findDetailById(id)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy sinh viên"));
@@ -111,7 +121,7 @@ public class StudentService {
             if (accountRepository.existsByUsernameIgnoreCase(username)) {
                 throw BusinessException.conflict("Tên đăng nhập " + username + " đã tồn tại");
             }
-            String rawPassword = StringUtils.hasText(req.password()) ? req.password() : "123456";
+            String rawPassword = StringUtils.hasText(req.password()) ? req.password() : "Ktx12345";
             account = new Account();
             account.setUsername(username);
             account.setPasswordHash(passwordEncoder.encode(rawPassword));
@@ -196,6 +206,7 @@ public class StudentService {
 
     @Transactional
     public StudentResponse update(Long id, UpdateRequest req) {
+        staffScope.requireStudent(id);
         Student student = studentRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy sinh viên"));
 
@@ -239,6 +250,7 @@ public class StudentService {
 
     @Transactional
     public DeleteResult delete(Long id) {
+        staffScope.requireStudent(id);
         Student student = studentRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy sinh viên"));
         if (assignmentRepository.existsByStudentIdAndStatus(id, AssignmentStatus.ACTIVE)) {
@@ -266,7 +278,12 @@ public class StudentService {
         studentRepository.delete(student);
         studentRepository.flush();
         if (linked != null && linked.getRole() == AccountRole.STUDENT) {
-            accountRepository.delete(linked);
+            if (accountService.hasReferences(linked.getId())) {
+                linked.setStatus(AccountStatus.LOCKED);
+            } else {
+                notifications.deleteForAccount(linked.getId());
+                accountRepository.delete(linked);
+            }
         }
         return new DeleteResult(id, student.getStudentCode(), true, null, "Đã xóa vĩnh viễn hồ sơ sinh viên");
     }
