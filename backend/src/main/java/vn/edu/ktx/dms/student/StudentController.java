@@ -28,6 +28,18 @@ public class StudentController {
         return studentService.list(q, faculty, className, status, residing, roomId);
     }
 
+    /** Danh sách phân đoạn cho bảng tải dần. */
+    @GetMapping("/page")
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public vn.edu.ktx.dms.common.PageResult<StudentResponse> page(@RequestParam(required = false) String q,
+                                                                  @RequestParam(required = false) StudentStatus status,
+                                                                  @RequestParam(required = false) Boolean residing,
+                                                                  @RequestParam(required = false) String building,
+                                                                  @RequestParam(defaultValue = "0") int offset,
+                                                                  @RequestParam(defaultValue = "40") int limit) {
+        return studentService.page(q, status, residing, building, offset, limit);
+    }
+
     @GetMapping("/residents")
     @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
     public List<StudentResponse> residents(@RequestParam(required = false) String q,

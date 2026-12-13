@@ -22,7 +22,6 @@ public final class ContractDtos {
             @NotNull(message = "Vui lòng chọn sinh viên") Long studentId,
             @NotNull(message = "Vui lòng nhập ngày bắt đầu") LocalDate startDate,
             @NotNull(message = "Vui lòng nhập ngày kết thúc") LocalDate endDate,
-            @NotNull(message = "Vui lòng nhập tiền phòng hằng tháng")
             @DecimalMin(value = "0", message = "Tiền phòng không được âm") BigDecimal monthlyFee) {
     }
 

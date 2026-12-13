@@ -50,6 +50,13 @@ class NewFeaturesTest {
 
     @Test
     void staffProposesAndAdminApprovesContractTermination() throws Exception {
+        // Kết thúc ngay mà sinh viên còn nợ: chặn ngay khi nhân viên gửi đề xuất
+        mvc.perform(json(post("/api/approvals"),
+                        "{\"actionType\":\"CONTRACT_TERMINATE\",\"targetId\":3,\"terminatedDate\":\"2026-12-06\",\"reason\":\"Ra trường\"}").with(STAFF))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("còn nợ")));
+        mvc.perform(json(post("/api/invoices/6/payments"), "{\"amount\":780000,\"paymentMethod\":\"CASH\"}").with(STAFF))
+                .andExpect(status().isOk());
         String created = mvc.perform(json(post("/api/approvals"),
                         "{\"actionType\":\"CONTRACT_TERMINATE\",\"targetId\":3,\"terminatedDate\":\"2026-12-06\",\"reason\":\"Ra trường\"}").with(STAFF))
                 .andExpect(status().isCreated())
@@ -64,12 +71,6 @@ class NewFeaturesTest {
                 .andExpect(status().isConflict());
         mvc.perform(post("/api/approvals/" + id + "/approve").with(STAFF)).andExpect(status().isForbidden());
 
-        // Duyệt chạy đúng nghiệp vụ gốc: sinh viên còn nợ thì không kết thúc được, đề xuất vẫn chờ
-        mvc.perform(post("/api/approvals/" + id + "/approve").with(ADMIN))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("còn nợ")));
-        mvc.perform(json(post("/api/invoices/6/payments"), "{\"amount\":780000,\"paymentMethod\":\"CASH\"}").with(STAFF))
-                .andExpect(status().isOk());
         mvc.perform(json(post("/api/approvals/" + id + "/approve"), "{\"note\":\"Đồng ý\"}").with(ADMIN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"))

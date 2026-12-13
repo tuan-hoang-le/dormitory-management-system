@@ -78,6 +78,8 @@ public class ApprovalService {
                 }
                 if (req.actionType() == ApprovalAction.CONTRACT_TERMINATE) {
                     if (req.terminatedDate() == null) throw BusinessException.badRequest("Vui lòng nhập ngày kết thúc thực tế");
+                    // Kiểm tra công nợ ngay khi gửi đề xuất, để nhân viên biết sớm thay vì quản trị viên duyệt mới báo lỗi
+                    if (!req.terminatedDate().isAfter(LocalDate.now(clock))) contractService.requireNoDebt(c.getId());
                     a.setPayload(req.terminatedDate().toString());
                 }
                 a.setTargetLabel(c.getContractCode() + " – " + c.getStudent().getFullName());
@@ -108,7 +110,9 @@ public class ApprovalService {
         switch (a.getActionType()) {
             case CONTRACT_TERMINATE -> contractService.terminate(a.getTargetId(),
                     new ContractDtos.TerminateRequest(LocalDate.parse(a.getPayload()), shorten(a.getReason(), 500)));
-            case CONTRACT_CANCEL -> contractService.cancel(a.getTargetId(), new ContractDtos.CancelRequest(shorten(a.getReason(), 500)));
+            // Sinh viên tự xin hủy hợp đồng nháp (không ở nữa) → trả luôn chỗ; nhân viên hủy bản nháp lập sai → giữ chỗ
+            case CONTRACT_CANCEL -> contractService.cancel(a.getTargetId(), new ContractDtos.CancelRequest(shorten(a.getReason(), 500)),
+                    fromStudentRequest(a.getId()));
             case INVOICE_CANCEL -> invoiceService.cancel(a.getTargetId());
         }
         return review(a, ApprovalStatus.APPROVED, req);
@@ -145,6 +149,12 @@ public class ApprovalService {
                 "approvals.html?id=" + a.getId());
         syncStudentRequest(a, ok);
         return toResponse(a);
+    }
+
+    private boolean fromStudentRequest(Long approvalId) {
+        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM contract_requests WHERE approval_id = ? AND status = 'FORWARDED'",
+                Long.class, approvalId);
+        return n != null && n > 0;
     }
 
     /** Đề xuất sinh ra từ yêu cầu của sinh viên: cập nhật yêu cầu đó và báo cho sinh viên. */

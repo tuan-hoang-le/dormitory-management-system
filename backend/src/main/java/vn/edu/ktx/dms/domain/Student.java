@@ -45,6 +45,21 @@ public class Student {
     @Column(length = 255)
     private String address;
 
+    /** Quê quán. */
+    @Column(length = 255)
+    private String hometown;
+
+    @Column(length = 50)
+    private String ethnicity;
+
+    /** Số CMND/CCCD. */
+    @Column(name = "id_number", length = 20)
+    private String idNumber;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "priority_group", length = 30)
+    private PriorityGroup priorityGroup;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private StudentStatus status;

@@ -52,6 +52,10 @@ public final class StudentDtos {
             @Size(max = 50, message = "Tên lớp tối đa 50 ký tự") String className,
             @Size(max = 100, message = "Tên khoa tối đa 100 ký tự") String faculty,
             @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự") String address,
+            @Size(max = 255, message = "Quê quán tối đa 255 ký tự") String hometown,
+            @Size(max = 50, message = "Dân tộc tối đa 50 ký tự") String ethnicity,
+            @Pattern(regexp = "^$|^\\d{9}$|^\\d{12}$", message = "Số CMND/CCCD gồm 9 hoặc 12 chữ số") String idNumber,
+            vn.edu.ktx.dms.domain.PriorityGroup priorityGroup,
             Boolean createAccount,
             @Size(max = 50, message = "Tên đăng nhập tối đa 50 ký tự") String username,
             @Size(min = 6, max = 100, message = "Mật khẩu từ 6 đến 100 ký tự") String password
@@ -70,6 +74,10 @@ public final class StudentDtos {
             @Size(max = 50, message = "Tên lớp tối đa 50 ký tự") String className,
             @Size(max = 100, message = "Tên khoa tối đa 100 ký tự") String faculty,
             @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự") String address,
+            @Size(max = 255, message = "Quê quán tối đa 255 ký tự") String hometown,
+            @Size(max = 50, message = "Dân tộc tối đa 50 ký tự") String ethnicity,
+            @Pattern(regexp = "^$|^\\d{9}$|^\\d{12}$", message = "Số CMND/CCCD gồm 9 hoặc 12 chữ số") String idNumber,
+            vn.edu.ktx.dms.domain.PriorityGroup priorityGroup,
             StudentStatus status
     ) {
     }
@@ -78,7 +86,11 @@ public final class StudentDtos {
             @Pattern(regexp = "^$|^(0|\\+84)\\d{8,10}$", message = "Số điện thoại không hợp lệ")
             @Size(max = 20) String phoneNumber,
             @Email(message = "Email không hợp lệ") @Size(max = 100) String email,
-            @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự") String address
+            @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự") String address,
+            @Size(max = 255, message = "Quê quán tối đa 255 ký tự") String hometown,
+            @Size(max = 50, message = "Dân tộc tối đa 50 ký tự") String ethnicity,
+            @Pattern(regexp = "^$|^\\d{9}$|^\\d{12}$", message = "Số CMND/CCCD gồm 9 hoặc 12 chữ số") String idNumber,
+            vn.edu.ktx.dms.domain.PriorityGroup priorityGroup
     ) {
     }
 
@@ -93,6 +105,11 @@ public final class StudentDtos {
             String className,
             String faculty,
             String address,
+            String hometown,
+            String ethnicity,
+            String idNumber,
+            vn.edu.ktx.dms.domain.PriorityGroup priorityGroup,
+            String priorityLabel,
             StudentStatus status,
             Long accountId,
             String username,

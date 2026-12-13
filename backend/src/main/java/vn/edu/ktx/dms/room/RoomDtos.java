@@ -48,7 +48,8 @@ public final class RoomDtos {
             RoomStatus status,
             String description,
             LocalDateTime createdAt,
-            LocalDateTime updatedAt
+            LocalDateTime updatedAt,
+            java.math.BigDecimal monthlyPrice
     ) {
     }
 

@@ -46,7 +46,7 @@
         `<button class="btn btn-sm btn-light position-relative" data-act="${act}" data-id="${s.id}" title="${title}"><i class="bi ${icon} ${cls}"></i>${extra}</button>`;
       const active = s.status === 'ACTIVE';
       return `<tr class="${active ? '' : 'opacity-50'}">
-        <td><div class="fw-semibold">${UI.esc(s.fullName)}</div><div class="small text-muted">${UI.esc(s.username)}</div></td>
+        <td><div class="fw-semibold">${UI.esc(s.fullName)}</div><div class="small text-muted">${UI.esc(s.username)}${s.position ? ' · ' + UI.esc(s.position) : ''}${s.phoneNumber ? `<br><i class="bi bi-telephone"></i> ${UI.esc(s.phoneNumber)}` : ''}</div></td>
         <td>${s.buildings.length ? s.buildings.map(x => `<span class="badge-s b-blue me-1">Tòa ${UI.esc(x)}</span>`).join('') : '<span class="small text-muted">Tất cả các tòa</span>'}</td>
         <td class="text-center">${s.inProgressRequests ? `<a href="requests.html" class="fw-semibold">${s.inProgressRequests}</a>` : '0'}</td>
         <td class="text-center">${s.resolvedThisMonth}</td>
@@ -84,10 +84,12 @@
       ${UI.field('Họ tên', '<input name="fullName" class="form-control" maxlength="100" required>', 12)}
       ${UI.field('Tên đăng nhập', '<input name="username" class="form-control" minlength="3" maxlength="50" required autocomplete="off">', 6)}
       ${UI.field('Mật khẩu ban đầu', '<input name="password" type="password" class="form-control" minlength="6" maxlength="100" required autocomplete="new-password">', 6)}
+      ${UI.field('Số điện thoại', '<input name="phoneNumber" class="form-control" maxlength="20">', 6)}
+      ${UI.field('Chức vụ', '<input name="position" class="form-control" maxlength="100" placeholder="VD: Cán bộ quản lý tòa A">', 6)}
       <div class="col-12"><label class="form-label">Tòa phụ trách</label>${buildingChecks([])}</div>
     </div>`,
     onSubmit: async d => {
-      const acc = await Http.post('/api/accounts', { username: d.username.trim(), password: d.password, fullName: d.fullName.trim(), role: 'STAFF', studentId: null });
+      const acc = await Http.post('/api/accounts', { username: d.username.trim(), password: d.password, fullName: d.fullName.trim(), role: 'STAFF', studentId: null, phoneNumber: d.phoneNumber || null, position: d.position || null });
       const buildings = pickedBuildings(d);
       if (buildings.length) await Http.put(`/api/accounts/${acc.id}/buildings`, { buildings });
       UI.toast(`Đã tạo nhân viên ${acc.fullName}`);
@@ -133,7 +135,7 @@
     title: `Đặt lại mật khẩu cho ${s.fullName}`, submitText: 'Đặt lại',
     body: UI.field('Mật khẩu mới', '<input name="newPassword" type="password" class="form-control" minlength="6" maxlength="100" required autocomplete="new-password">'),
     onSubmit: async d => {
-      await Http.put(`/api/accounts/${s.id}`, { fullName: s.fullName, role: 'STAFF', status: s.status, newPassword: d.newPassword, studentId: null });
+      await Http.put(`/api/accounts/${s.id}`, { fullName: s.fullName, role: 'STAFF', status: s.status, newPassword: d.newPassword, studentId: null, phoneNumber: s.phoneNumber, position: s.position });
       UI.toast('Đã đặt lại mật khẩu');
     }
   });

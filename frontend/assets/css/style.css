@@ -83,3 +83,18 @@ body { font-family: 'Inter', system-ui, sans-serif; background: var(--c-bg); col
 .min-w-0 { min-width: 0; }
 .row-flash > * { animation: rowFlash 3.5s ease; }
 @keyframes rowFlash { 0%, 55% { background-color: hsl(48, 100%, 86%); } 100% { background-color: transparent; } }
+
+/* ---------- Skeleton (khung xám khi đang tải) + bảng cuộn tải dần ---------- */
+.sk { display: inline-block; height: 12px; width: 100%; border-radius: 6px; vertical-align: middle;
+  background: linear-gradient(90deg, #e7e9f0 25%, #f4f5f9 37%, #e7e9f0 63%); background-size: 400% 100%;
+  animation: sk-shimmer 1.3s ease-in-out infinite; }
+.sk-circle { width: 18px; height: 18px; border-radius: 4px; }
+.sk-pill { height: 20px; width: 72px; border-radius: 10px; }
+@keyframes sk-shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+.il-scroll { max-height: calc(100vh - 300px); min-height: 320px; overflow: auto; border-radius: 10px; }
+.il-scroll thead th { position: sticky; top: 0; z-index: 2; }
+.il-row-enter { animation: il-fade .25s ease; }
+@keyframes il-fade { from { opacity: 0; } to { opacity: 1; } }
+.il-sentinel td { padding: 0 !important; border: 0 !important; height: 1px; }
+.pw-mask { letter-spacing: 2px; color: var(--c-muted); }

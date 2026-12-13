@@ -63,6 +63,9 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
 
     List<Contract> findByStatusAndSignedAtIsNotNullAndStartDateLessThanEqual(ContractStatus status, LocalDate date);
 
+    /** Hợp đồng còn hiệu lực nhưng đã được duyệt kết thúc vào một ngày trong tương lai (đến ngày thì chốt). */
+    List<Contract> findByStatusAndTerminatedAtLessThanEqual(ContractStatus status, java.time.LocalDateTime time);
+
     boolean existsByStudentId(Long studentId);
 
     boolean existsByCreatedById(Long accountId);

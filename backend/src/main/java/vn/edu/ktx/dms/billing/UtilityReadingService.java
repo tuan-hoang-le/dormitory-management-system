@@ -95,6 +95,9 @@ public class UtilityReadingService {
             throw BusinessException.forbidden("Phòng " + room.getRoomCode() + " đã có chỉ số kỳ " + period
                     + ". Chỉ quản trị viên mới được sửa chỉ số đã nhập");
         }
+        if (reading == null && currentUser.get().isAdmin()) {
+            throw BusinessException.forbidden("Quản trị viên chỉ điều chỉnh chỉ số đã nhập; ghi chỉ số mới do nhân viên thực hiện");
+        }
         if (reading == null) {
             reading = new UtilityReading();
             reading.setRoom(room);

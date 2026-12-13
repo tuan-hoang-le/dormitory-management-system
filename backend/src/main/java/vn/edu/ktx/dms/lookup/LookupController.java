@@ -81,7 +81,7 @@ public class LookupController {
     @GetMapping("/staff")
     @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
     public List<StaffOption> staff() {
-        return accountRepository.findByRoleInAndStatusOrderByFullName(List.of(AccountRole.STAFF, AccountRole.ADMIN), AccountStatus.ACTIVE)
+        return accountRepository.findByRoleInAndStatusOrderByFullName(List.of(AccountRole.STAFF), AccountStatus.ACTIVE)
                 .stream().map(a -> new StaffOption(a.getId(), a.getFullName(), a.getRole())).toList();
     }
 

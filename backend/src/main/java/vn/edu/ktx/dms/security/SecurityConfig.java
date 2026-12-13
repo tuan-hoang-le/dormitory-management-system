@@ -31,7 +31,8 @@ public class SecurityConfig {
     private static final String ADMIN = "ADMIN";
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository contextRepository) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository contextRepository,
+                                                   AccountRevocations revocations) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .securityContext(ctx -> ctx.securityContextRepository(contextRepository))
@@ -65,7 +66,8 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, e) -> writeJson(res, HttpServletResponse.SC_UNAUTHORIZED, "Bạn cần đăng nhập"))
                         .accessDeniedHandler((req, res, e) -> writeJson(res, HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền thực hiện thao tác này")))
-                .addFilterBefore(sessionAccountGuard(), AuthorizationFilter.class)
+                .addFilterBefore(sessionAccountGuard(revocations), AuthorizationFilter.class)
+                .addFilterBefore(new AdminSupervisionGuard(), AuthorizationFilter.class)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable);
@@ -95,7 +97,7 @@ public class SecurityConfig {
      * (header X-Account-Id) nhưng phiên đã bị tab khác đổi sang tài khoản B, từ chối request
      * để tab A không hiển thị dữ liệu của B.
      */
-    private static OncePerRequestFilter sessionAccountGuard() {
+    private static OncePerRequestFilter sessionAccountGuard(AccountRevocations revocations) {
         return new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest req, HttpServletResponse res,
@@ -107,6 +109,16 @@ public class SecurityConfig {
                         && !expected.equals(String.valueOf(principal.accountId()))) {
                     writeJson(res, HttpServletResponse.SC_UNAUTHORIZED,
                             "Phiên đăng nhập đã chuyển sang tài khoản khác ở tab khác, vui lòng đăng nhập lại");
+                    return;
+                }
+                // Tài khoản vừa bị khóa / đặt lại mật khẩu / đổi vai trò: hủy phiên cũ
+                var session = req.getSession(false);
+                if (session != null && auth != null && auth.getPrincipal() instanceof AccountPrincipal p
+                        && revocations.isRevoked(p.accountId(), session.getCreationTime())) {
+                    session.invalidate();
+                    SecurityContextHolder.clearContext();
+                    writeJson(res, HttpServletResponse.SC_UNAUTHORIZED,
+                            "Tài khoản của bạn vừa được quản trị viên thay đổi (khóa, đặt lại mật khẩu hoặc đổi vai trò), vui lòng đăng nhập lại");
                     return;
                 }
                 chain.doFilter(req, res);

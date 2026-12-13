@@ -66,6 +66,37 @@ public class AccountController {
         return accountService.list(role, status, q);
     }
 
+    /** Danh sách phân trang cho bảng cuộn vô hạn: offset + limit (tối đa 200 dòng mỗi lần). */
+    @GetMapping("/page")
+    public AccountPage page(@RequestParam(required = false) AccountRole role,
+                            @RequestParam(required = false) AccountStatus status,
+                            @RequestParam(required = false) String q,
+                            @RequestParam(defaultValue = "0") int offset,
+                            @RequestParam(defaultValue = "40") int limit,
+                            @RequestParam(defaultValue = "id") String sort) {
+        return accountService.page(role, status, q, offset, limit, sort);
+    }
+
+    @GetMapping("/export")
+    public org.springframework.http.ResponseEntity<byte[]> export(@RequestParam(required = false) AccountRole role,
+                                                                 @RequestParam(required = false) AccountStatus status,
+                                                                 @RequestParam(required = false) String q) {
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"tai-khoan.csv\"")
+                .contentType(new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
+                .body(accountService.exportCsv(role, status, q));
+    }
+
+    @PostMapping("/{id}/reset-password")
+    public Credential resetPassword(@PathVariable Long id, @Valid @RequestBody(required = false) ResetPasswordRequest req) {
+        return accountService.resetPassword(id, req);
+    }
+
+    @PostMapping("/bulk")
+    public BulkResult bulk(@Valid @RequestBody BulkRequest req) {
+        return accountService.bulk(req);
+    }
+
     @GetMapping("/{id}")
     public AccountResponse get(@PathVariable Long id) {
         return accountService.get(id);

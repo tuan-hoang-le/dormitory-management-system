@@ -44,7 +44,14 @@ public class RegistrationService {
                 .collect(Collectors.toMap(RoomAssignment::getRegistrationId, RoomAssignment::getRoom, (a, b) -> a));
 
         String q = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        // Hàng chờ duyệt: đơn chờ trước, trong đó diện ưu tiên cao xét trước, cùng diện thì gửi sớm xét trước.
+        java.util.Comparator<RoomRegistration> queue = java.util.Comparator
+                .comparing((RoomRegistration r) -> r.getStatus() == RegistrationStatus.PENDING ? 0 : 1)
+                .thenComparing(r -> r.getStatus() == RegistrationStatus.PENDING ? PriorityGroup.rankOf(r.getStudent().getPriorityGroup()) : 0)
+                .thenComparing(r -> r.getStatus() == RegistrationStatus.PENDING ? r.getRegisteredAt() : LocalDateTime.MIN)
+                .thenComparing(RoomRegistration::getRegisteredAt, java.util.Comparator.reverseOrder());
         return list.stream()
+                .sorted(user.isStudent() ? java.util.Comparator.comparing(RoomRegistration::getRegisteredAt).reversed() : queue)
                 .filter(r -> status == null || r.getStatus() == status)
                 .filter(r -> q.isEmpty()
                         || r.getStudent().getStudentCode().toLowerCase(Locale.ROOT).contains(q)
@@ -168,6 +175,7 @@ public class RegistrationService {
                 reviewer == null ? null : reviewer.getFullName(),
                 r.getReviewedAt(), r.getRejectionReason(),
                 assignedRoom == null ? null : assignedRoom.getId(),
-                assignedRoom == null ? null : assignedRoom.getRoomCode());
+                assignedRoom == null ? null : assignedRoom.getRoomCode(),
+                s.getPriorityGroup(), s.getPriorityGroup() == null ? null : s.getPriorityGroup().label());
     }
 }

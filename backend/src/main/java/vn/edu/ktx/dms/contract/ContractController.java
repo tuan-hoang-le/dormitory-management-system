@@ -24,6 +24,19 @@ public class ContractController {
         return contractService.list(status, q, expiring);
     }
 
+    /** Đoạn danh sách cho bảng tải dần; summary.byStatus đếm theo trạng thái. */
+    @GetMapping("/page")
+    public vn.edu.ktx.dms.common.PageResult<ContractResponse> page(@RequestParam(required = false) ContractStatus status,
+                                       @RequestParam(required = false) String q,
+                                       @RequestParam(defaultValue = "false") boolean expiring,
+                                       @RequestParam(defaultValue = "0") int offset,
+                                       @RequestParam(defaultValue = "40") int limit) {
+        var all = contractService.list(null, q, expiring);
+        return vn.edu.ktx.dms.common.PageResult.byStatus(all, c -> c.status().name(), status == null ? null : status.name(), offset, limit,
+                java.util.Map.of("expiringSoon", all.stream().filter(ContractResponse::expiringSoon).count(),
+                        "needsFollowUp", all.stream().filter(ContractResponse::needsFollowUp).count()));
+    }
+
     @GetMapping("/{id}")
     public ContractDetail detail(@PathVariable Long id) {
         return contractService.detail(id);

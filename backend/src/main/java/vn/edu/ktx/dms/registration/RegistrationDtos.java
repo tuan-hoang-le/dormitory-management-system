@@ -69,7 +69,9 @@ public final class RegistrationDtos {
             LocalDateTime reviewedAt,
             String rejectionReason,
             Long assignedRoomId,
-            String assignedRoomCode
+            String assignedRoomCode,
+            vn.edu.ktx.dms.domain.PriorityGroup priorityGroup,
+            String priorityLabel
     ) {
     }
 

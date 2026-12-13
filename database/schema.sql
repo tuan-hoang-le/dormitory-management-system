@@ -7,6 +7,8 @@ CREATE TABLE accounts (
     status         VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',
     created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_login_at  DATETIME     NULL,
+    phone_number   VARCHAR(20)  NULL,
+    position       VARCHAR(100) NULL,
     CONSTRAINT uk_accounts_username UNIQUE (username),
     CONSTRAINT ck_accounts_role CHECK (role IN ('STUDENT', 'STAFF', 'ADMIN')),
     CONSTRAINT ck_accounts_status CHECK (status IN ('ACTIVE', 'LOCKED'))
@@ -23,6 +25,10 @@ CREATE TABLE students (
     class_name     VARCHAR(50)  NULL,
     faculty        VARCHAR(100) NULL,
     address        VARCHAR(255) NULL,
+    hometown       VARCHAR(255) NULL,
+    ethnicity      VARCHAR(50)  NULL,
+    id_number      VARCHAR(20)  NULL,
+    priority_group VARCHAR(30)  NULL,
     status         VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',
     account_id     BIGINT       NULL,
     created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -310,3 +316,56 @@ CREATE TABLE contract_requests (
 );
 
 CREATE INDEX idx_contract_requests_contract ON contract_requests (contract_id, status);
+
+-- Giá thuê theo loại phòng (quản trị viên cấu hình); hợp đồng mới mặc định lấy giá của loại phòng sinh viên đang ở.
+CREATE TABLE room_type_prices (
+    room_type      VARCHAR(50)   NOT NULL PRIMARY KEY,
+    monthly_price  DECIMAL(15,2) NOT NULL,
+    description    VARCHAR(255)  NULL,
+    updated_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT ck_room_type_prices_price CHECK (monthly_price >= 0)
+);
+
+-- Vi phạm nội quy của sinh viên (nhân viên ghi nhận, sinh viên tra cứu của mình).
+CREATE TABLE violations (
+    violation_id    BIGINT AUTO_INCREMENT PRIMARY KEY,
+    violation_code  VARCHAR(30)   NOT NULL,
+    student_id      BIGINT        NOT NULL,
+    violation_date  DATE          NOT NULL,
+    rule_violated   VARCHAR(200)  NOT NULL,
+    description     VARCHAR(1000) NULL,
+    penalty         VARCHAR(255)  NULL,
+    status          VARCHAR(20)   NOT NULL DEFAULT 'PENDING',
+    recorded_by     BIGINT        NOT NULL,
+    resolved_by     BIGINT        NULL,
+    resolution_note VARCHAR(1000) NULL,
+    resolved_at     DATETIME      NULL,
+    created_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_violations_code UNIQUE (violation_code),
+    CONSTRAINT ck_violations_status CHECK (status IN ('PENDING', 'RESOLVED')),
+    CONSTRAINT fk_violations_student FOREIGN KEY (student_id) REFERENCES students (student_id),
+    CONSTRAINT fk_violations_recorded_by FOREIGN KEY (recorded_by) REFERENCES accounts (account_id),
+    CONSTRAINT fk_violations_resolved_by FOREIGN KEY (resolved_by) REFERENCES accounts (account_id)
+);
+
+CREATE INDEX idx_violations_student ON violations (student_id, violation_date);
+
+-- Thiết bị, vật tư: phân bổ về phòng (room_id) hoặc còn trong kho (room_id NULL).
+CREATE TABLE equipment (
+    equipment_id    BIGINT AUTO_INCREMENT PRIMARY KEY,
+    equipment_code  VARCHAR(30)   NOT NULL,
+    name            VARCHAR(100)  NOT NULL,
+    room_id         BIGINT        NULL,
+    quantity        INT           NOT NULL DEFAULT 1,
+    unit_value      DECIMAL(15,2) NOT NULL DEFAULT 0,
+    status          VARCHAR(20)   NOT NULL DEFAULT 'GOOD',
+    note            VARCHAR(500)  NULL,
+    created_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_equipment_code UNIQUE (equipment_code),
+    CONSTRAINT ck_equipment_quantity CHECK (quantity >= 0 AND unit_value >= 0),
+    CONSTRAINT ck_equipment_status CHECK (status IN ('GOOD', 'BROKEN', 'REPAIRING', 'LIQUIDATED')),
+    CONSTRAINT fk_equipment_room FOREIGN KEY (room_id) REFERENCES rooms (room_id)
+);
+
+CREATE INDEX idx_equipment_room ON equipment (room_id);

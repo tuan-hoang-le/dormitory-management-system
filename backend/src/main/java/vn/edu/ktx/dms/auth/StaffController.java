@@ -25,7 +25,8 @@ public class StaffController {
     private final JdbcTemplate jdbc;
     private final java.time.Clock clock;
 
-    public record StaffMember(Long id, String username, String fullName, String status, LocalDateTime lastLoginAt,
+    public record StaffMember(Long id, String username, String fullName, String phoneNumber, String position,
+                              String status, LocalDateTime lastLoginAt,
                               List<String> buildings, long inProgressRequests, long resolvedThisMonth,
                               long pendingApprovals) {
     }
@@ -52,11 +53,11 @@ public class StaffController {
         Map<Long, Long> approvals = counts("SELECT requested_by, COUNT(*) FROM approval_requests WHERE status = 'PENDING' GROUP BY requested_by");
 
         List<StaffMember> staff = jdbc.query("""
-                SELECT account_id, username, full_name, status, last_login_at FROM accounts
+                SELECT account_id, username, full_name, status, last_login_at, phone_number, position FROM accounts
                 WHERE role = 'STAFF' ORDER BY status, full_name""", (rs, i) -> {
             long id = rs.getLong(1);
             var last = rs.getTimestamp(5);
-            return new StaffMember(id, rs.getString(2), rs.getString(3), rs.getString(4),
+            return new StaffMember(id, rs.getString(2), rs.getString(3), rs.getString(6), rs.getString(7), rs.getString(4),
                     last == null ? null : last.toLocalDateTime(),
                     buildingsByStaff.getOrDefault(id, List.of()),
                     inProgress.getOrDefault(id, 0L), resolved.getOrDefault(id, 0L), approvals.getOrDefault(id, 0L));

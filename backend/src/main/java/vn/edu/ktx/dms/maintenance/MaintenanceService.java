@@ -112,6 +112,9 @@ public class MaintenanceService {
         if (!user.isAdmin() && req.assignedTo() != null && !req.assignedTo().equals(user.accountId())) {
             throw BusinessException.forbidden("Nhân viên chỉ được tiếp nhận yêu cầu cho chính mình; phân công cho người khác do quản trị viên thực hiện");
         }
+        if (user.isAdmin() && req.assignedTo() == null) {
+            throw BusinessException.badRequest("Quản trị viên giao việc: vui lòng chọn nhân viên phụ trách");
+        }
         Account assignee = req.assignedTo() == null ? currentUser.accountRef() : loadStaff(req.assignedTo());
         requireCovers(assignee, request.getRoom());
         request.setPriority(req.priority());
@@ -232,8 +235,8 @@ public class MaintenanceService {
     private Account loadStaff(Long accountId) {
         Account account = accountRepository.findById(accountId)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy nhân viên"));
-        if (account.getRole() == AccountRole.STUDENT || account.getStatus() != AccountStatus.ACTIVE) {
-            throw BusinessException.badRequest("Người được phân công phải là nhân viên hoặc quản trị viên đang hoạt động");
+        if (account.getRole() != AccountRole.STAFF || account.getStatus() != AccountStatus.ACTIVE) {
+            throw BusinessException.badRequest("Người được phân công phải là nhân viên đang hoạt động");
         }
         return account;
     }

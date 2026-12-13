@@ -37,6 +37,7 @@ public class ContractService {
     private final InvoiceRepository invoiceRepository;
     private final RoomOccupancyService occupancyService;
     private final CurrentUser currentUser;
+    private final vn.edu.ktx.dms.config.RoomTypePriceService priceService;
     private final vn.edu.ktx.dms.notification.NotificationService notifications;
     private final StaffScope staffScope;
     private final Clock clock;
@@ -103,7 +104,12 @@ public class ContractService {
         contract.setStudent(student);
         contract.setStartDate(req.startDate());
         contract.setEndDate(req.endDate());
-        contract.setMonthlyFee(req.monthlyFee());
+        BigDecimal fee = req.monthlyFee() != null ? req.monthlyFee() : priceService.priceOf(assignment.getRoom().getRoomType());
+        if (fee == null) {
+            throw BusinessException.badRequest("Loại phòng \"" + assignment.getRoom().getRoomType()
+                    + "\" chưa có giá thuê, vui lòng nhập tiền phòng hoặc nhờ quản trị viên cấu hình bảng giá");
+        }
+        contract.setMonthlyFee(fee);
         contract.setStatus(ContractStatus.DRAFT);
         contract.setCreatedBy(currentUser.accountRef());
         contractRepository.save(contract);
@@ -182,6 +188,9 @@ public class ContractService {
         if (contract.getStatus() != ContractStatus.ACTIVE) {
             throw BusinessException.badRequest("Chỉ gia hạn được hợp đồng đang hiệu lực");
         }
+        if (contract.getTerminatedAt() != null) {
+            throw BusinessException.badRequest("Hợp đồng đã được duyệt kết thúc ngày " + contract.getTerminatedAt().toLocalDate() + ", không thể gia hạn");
+        }
         if (!req.newEndDate().isAfter(contract.getEndDate())) {
             throw BusinessException.badRequest("Ngày kết thúc mới phải sau ngày kết thúc hiện tại (" + contract.getEndDate() + ")");
         }
@@ -209,21 +218,49 @@ public class ContractService {
         if (date.isBefore(contract.getStartDate()) || date.isAfter(contract.getEndDate())) {
             throw BusinessException.badRequest("Ngày kết thúc thực tế phải nằm trong thời hạn hợp đồng");
         }
-        if (date.isAfter(LocalDate.now(clock))) {
-            throw BusinessException.badRequest("Ngày kết thúc thực tế không được ở tương lai");
+        if (contract.getTerminatedAt() != null) {
+            throw BusinessException.badRequest("Hợp đồng đã được duyệt kết thúc vào ngày " + contract.getTerminatedAt().toLocalDate());
         }
-        BigDecimal debt = invoiceRepository.findActiveByContractId(contract.getId()).stream()
+        boolean scheduled = date.isAfter(LocalDate.now(clock));
+        if (!scheduled) requireNoDebt(contract.getId());
+        String reason = req.reason().trim();
+        contract.setTerminatedAt(date.atStartOfDay());
+        contract.setTerminatedReason(reason);
+        if (scheduled) {
+            // Sinh viên xin trả phòng vào một ngày sắp tới: rút ngắn thời hạn, hợp đồng vẫn hiệu lực tới ngày đó
+            // (hóa đơn kỳ cuối tính theo ngày), rồi ContractStatusJob tự chốt kết thúc và trả phòng.
+            LocalDate oldEnd = contract.getEndDate();
+            contract.setEndDate(date);
+            record(contract, ContractAction.UPDATE, ContractStatus.ACTIVE.name(), ContractStatus.ACTIVE.name(),
+                    "Duyệt kết thúc từ ngày " + date + " (hạn cũ " + oldEnd + "): " + reason);
+            notifyStudent(contract, "CONTRACT_TERMINATE_SCHEDULED", "Hợp đồng sẽ kết thúc",
+                    "Hợp đồng " + contract.getContractCode() + " được duyệt kết thúc ngày " + date + ". Hãy thanh toán đủ và trả phòng đúng hạn.");
+            return toResponse(contract, currentRoomCode(contract.getStudent().getId()));
+        }
+        finishTermination(contract, date, reason);
+        return toResponse(contract, null);
+    }
+
+    /** Công nợ còn lại của hợp đồng (các hóa đơn chưa hủy). */
+    public BigDecimal debtOf(Long contractId) {
+        return invoiceRepository.findActiveByContractId(contractId).stream()
                 .map(Invoice::remainingAmount)
                 .filter(v -> v.signum() > 0)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** Kết thúc ngay thì phải hết nợ; kết thúc vào ngày sắp tới thì sinh viên còn thời gian thanh toán (kỳ cuối tính theo ngày). */
+    public void requireNoDebt(Long contractId) {
+        BigDecimal debt = debtOf(contractId);
         if (debt.signum() > 0) {
             throw BusinessException.badRequest("Sinh viên còn nợ " + debt.stripTrailingZeros().toPlainString()
                     + " VNĐ theo hợp đồng này, cần thanh toán trước khi kết thúc");
         }
-        contract.setStatus(ContractStatus.TERMINATED);
-        contract.setTerminatedAt(date.atStartOfDay());
-        contract.setTerminatedReason(req.reason().trim());
+    }
 
+    /** Chốt kết thúc: đổi trạng thái, kết thúc lượt ở, cập nhật phòng, báo sinh viên. */
+    private void finishTermination(Contract contract, LocalDate date, String reason) {
+        contract.setStatus(ContractStatus.TERMINATED);
         assignmentRepository.findByStudentIdAndStatus(contract.getStudent().getId(), AssignmentStatus.ACTIVE)
                 .ifPresent(a -> {
                     a.setStatus(AssignmentStatus.ENDED);
@@ -232,20 +269,38 @@ public class ContractService {
                     occupancyService.refreshStatus(a.getRoom());
                 });
         record(contract, ContractAction.TERMINATE, ContractStatus.ACTIVE.name(), ContractStatus.TERMINATED.name(),
-                date + ": " + req.reason().trim());
+                date + ": " + reason);
         notifyStudent(contract, "CONTRACT_TERMINATED", "Hợp đồng đã kết thúc",
-                "Hợp đồng " + contract.getContractCode() + " kết thúc ngày " + date + ". Lý do: " + req.reason().trim());
-        return toResponse(contract, null);
+                "Hợp đồng " + contract.getContractCode() + " kết thúc ngày " + date + ". Lý do: " + reason);
     }
 
     @Transactional
     public ContractResponse cancel(Long id, CancelRequest req) {
+        return cancel(id, req, false);
+    }
+
+    /**
+     * Hủy hợp đồng nháp. releaseRoom = true khi chính sinh viên xin hủy (không ở nữa): kết thúc luôn lượt xếp phòng
+     * để trả chỗ; false khi nhân viên hủy bản nháp lập sai (sinh viên vẫn giữ chỗ, lập lại hợp đồng khác).
+     */
+    @Transactional
+    public ContractResponse cancel(Long id, CancelRequest req, boolean releaseRoom) {
         Contract contract = loadForUpdate(id);
         if (contract.getStatus() != ContractStatus.DRAFT) {
             throw BusinessException.badRequest("Chỉ hủy được hợp đồng bản nháp");
         }
         contract.setStatus(ContractStatus.CANCELLED);
         assignmentRepository.findByContractId(contract.getId()).forEach(a -> a.setContract(null));
+        if (releaseRoom) {
+            LocalDate today = LocalDate.now(clock);
+            assignmentRepository.findByStudentIdAndStatus(contract.getStudent().getId(), AssignmentStatus.ACTIVE)
+                    .ifPresent(a -> {
+                        a.setStatus(AssignmentStatus.ENDED);
+                        a.setEndDate(a.getStartDate().isAfter(today) ? a.getStartDate() : today);
+                        a.setReason("Sinh viên xin hủy hợp đồng " + contract.getContractCode() + ", trả chỗ");
+                        occupancyService.refreshStatus(a.getRoom());
+                    });
+        }
         record(contract, ContractAction.CANCEL, ContractStatus.DRAFT.name(), ContractStatus.CANCELLED.name(),
                 req == null ? null : req.reason());
         notifyStudent(contract, "CONTRACT_CANCELLED", "Hợp đồng nháp đã bị hủy", "Hợp đồng " + contract.getContractCode() + " đã bị hủy");
@@ -264,6 +319,10 @@ public class ContractService {
             if (c.getEndDate().isBefore(today)) continue;
             c.setStatus(ContractStatus.ACTIVE);
             record(c, ContractAction.ACTIVATE, ContractStatus.DRAFT.name(), ContractStatus.ACTIVE.name(), "Đến ngày hiệu lực");
+            changed++;
+        }
+        for (Contract c : contractRepository.findByStatusAndTerminatedAtLessThanEqual(ContractStatus.ACTIVE, today.atStartOfDay())) {
+            finishTermination(c, c.getTerminatedAt().toLocalDate(), c.getTerminatedReason());
             changed++;
         }
         for (Contract c : contractRepository.findByStatusAndEndDateBefore(ContractStatus.ACTIVE, today)) {

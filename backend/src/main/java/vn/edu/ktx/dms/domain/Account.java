@@ -40,6 +40,14 @@ public class Account {
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 
+    /** Số điện thoại liên hệ (nhân viên). */
+    @Column(name = "phone_number", length = 20)
+    private String phoneNumber;
+
+    /** Chức vụ (nhân viên). */
+    @Column(length = 100)
+    private String position;
+
     @PrePersist
     void onCreate() {
         if (createdAt == null) createdAt = LocalDateTime.now();

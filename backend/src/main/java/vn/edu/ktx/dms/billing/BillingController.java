@@ -45,6 +45,35 @@ public class BillingController {
         return invoiceService.list(status, period, q, overdue);
     }
 
+    /** Đoạn danh sách hóa đơn cho bảng tải dần. */
+    @GetMapping("/invoices/page")
+    public vn.edu.ktx.dms.common.PageResult<InvoiceResponse> invoicePage(@RequestParam(required = false) InvoiceStatus status,
+                                             @RequestParam(required = false) String period,
+                                             @RequestParam(required = false) String q,
+                                             @RequestParam(defaultValue = "false") boolean overdue,
+                                             @RequestParam(defaultValue = "0") int offset,
+                                             @RequestParam(defaultValue = "40") int limit) {
+        var all = invoiceService.list(null, period, q, overdue);
+        return vn.edu.ktx.dms.common.PageResult.byStatus(all, i -> i.status().name(), status == null ? null : status.name(), offset, limit,
+                java.util.Map.of("overdue", all.stream().filter(InvoiceResponse::overdue).count(),
+                        "paid", all.stream().filter(i -> i.status() != InvoiceStatus.CANCELLED).map(InvoiceResponse::paidAmount).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add),
+                        "debt", all.stream().filter(i -> i.status() != InvoiceStatus.CANCELLED).map(InvoiceResponse::remainingAmount).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add),
+                        "claimed", all.stream().filter(i -> i.transferClaimedAt() != null && i.remainingAmount().signum() > 0).count()));
+    }
+
+    /** Đoạn lịch sử thanh toán (mới nhất trước), tìm theo mã hóa đơn / sinh viên / mã giao dịch. */
+    @GetMapping("/payments/page")
+    public vn.edu.ktx.dms.common.PageResult<PaymentResponse> paymentPage(@RequestParam(required = false) String q,
+                                             @RequestParam(defaultValue = "0") int offset,
+                                             @RequestParam(defaultValue = "40") int limit) {
+        String k = q == null ? "" : q.trim().toLowerCase(java.util.Locale.ROOT);
+        var rows = invoiceService.payments().stream()
+                .filter(p -> k.isEmpty() || (String.valueOf(p.invoiceCode()) + " " + p.studentName() + " " + p.transactionCode())
+                        .toLowerCase(java.util.Locale.ROOT).contains(k))
+                .toList();
+        return vn.edu.ktx.dms.common.PageResult.slice(rows, offset, limit, java.util.Map.of());
+    }
+
     @GetMapping("/invoices/{id}")
     public InvoiceDetail invoice(@PathVariable Long id) {
         return invoiceService.detail(id);

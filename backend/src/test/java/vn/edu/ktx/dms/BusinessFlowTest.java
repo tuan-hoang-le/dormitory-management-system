@@ -34,6 +34,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class BusinessFlowTest {
 
+    /** Nhân viên gửi đề xuất, trả về mã đề xuất để quản trị viên duyệt. */
+    long propose(String body) throws Exception {
+        String res = mvc.perform(json(post("/api/approvals"), body).with(STAFF)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        return ((Number) com.jayway.jsonpath.JsonPath.read(res, "$.id")).longValue();
+    }
+
     @TestConfiguration
     public static class FixedClock {
         @Bean
@@ -100,22 +107,28 @@ class BusinessFlowTest {
                 .andExpect(jsonPath("$.history[-1].action").value("EXTEND"))
                 .andExpect(jsonPath("$.history[-1].oldValue").value("2026-12-31"));
 
+        // Quản trị viên không tự thao tác nghiệp vụ: kết thúc / hủy đi qua đề xuất của nhân viên
         mvc.perform(json(post("/api/contracts/3/terminate"), "{\"terminatedDate\":\"2026-12-06\",\"reason\":\"Ra trường\"}").with(ADMIN))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(post("/api/contracts/3/terminate"), "{\"terminatedDate\":\"2026-12-06\",\"reason\":\"Ra trường\"}").with(STAFF))
+                .andExpect(status().isForbidden());
+        // Còn nợ thì không đề xuất kết thúc ngay được
+        mvc.perform(json(post("/api/approvals"), "{\"actionType\":\"CONTRACT_TERMINATE\",\"targetId\":3,\"terminatedDate\":\"2026-12-06\",\"reason\":\"Ra trường\"}").with(STAFF))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("còn nợ")));
 
-        mvc.perform(json(post("/api/contracts/5/cancel"), "{\"reason\":\"Không ký\"}").with(ADMIN))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CANCELLED"));
+        long cancel = propose("{\"actionType\":\"CONTRACT_CANCEL\",\"targetId\":5,\"reason\":\"Không ký\"}");
+        mvc.perform(post("/api/approvals/" + cancel + "/approve").with(ADMIN)).andExpect(status().isOk());
+        mvc.perform(get("/api/contracts/5").with(ADMIN)).andExpect(jsonPath("$.contract.status").value("CANCELLED"));
     }
 
     @Test
     void terminatingPaidContractEndsAssignmentAndUpdatesRoom() throws Exception {
         mvc.perform(json(post("/api/invoices/6/payments"), "{\"amount\":780000,\"paymentMethod\":\"CASH\"}").with(STAFF))
                 .andExpect(jsonPath("$.invoice.status").value("PAID"));
-        mvc.perform(json(post("/api/contracts/3/terminate"), "{\"terminatedDate\":\"2026-12-06\",\"reason\":\"Ra trường\"}").with(ADMIN))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("TERMINATED"));
+        long id = propose("{\"actionType\":\"CONTRACT_TERMINATE\",\"targetId\":3,\"terminatedDate\":\"2026-12-06\",\"reason\":\"Ra trường\"}");
+        mvc.perform(post("/api/approvals/" + id + "/approve").with(ADMIN)).andExpect(status().isOk());
+        mvc.perform(get("/api/contracts/3").with(ADMIN)).andExpect(jsonPath("$.contract.status").value("TERMINATED"));
         mvc.perform(get("/api/reports/available-rooms").with(STAFF))
                 .andExpect(jsonPath("$[?(@.roomCode=='A101')].occupied", contains(1)));
     }
@@ -169,7 +182,8 @@ class BusinessFlowTest {
 
         mvc.perform(json(post("/api/invoices/6/items"), "{\"description\":\"Phí gửi xe\",\"amount\":50000}").with(STAFF))
                 .andExpect(jsonPath("$.invoice.totalAmount").value(830000));
-        mvc.perform(post("/api/invoices/5/cancel").with(ADMIN)).andExpect(status().isBadRequest());
+        mvc.perform(json(post("/api/approvals"), "{\"actionType\":\"INVOICE_CANCEL\",\"targetId\":5,\"reason\":\"x\"}").with(STAFF))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -198,7 +212,9 @@ class BusinessFlowTest {
         mvc.perform(get("/api/maintenance-requests/" + id).with(SV001))
                 .andExpect(jsonPath("$.history", hasSize(3)));
 
-        mvc.perform(json(post("/api/maintenance-requests/3/reject"), "{\"reason\":\"\"}").with(ADMIN))
+        mvc.perform(json(post("/api/maintenance-requests/3/reject"), "{\"reason\":\"Không rõ\"}").with(ADMIN))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(post("/api/maintenance-requests/3/reject"), "{\"reason\":\"\"}").with(TECH))
                 .andExpect(status().isBadRequest());
         mvc.perform(post("/api/maintenance-requests/3/cancel").with(SV001))
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
@@ -230,9 +246,9 @@ class BusinessFlowTest {
 
     @Test
     void cancelledInvoiceCanBeReissued() throws Exception {
-        mvc.perform(post("/api/invoices/6/cancel").with(ADMIN))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.invoice.status").value("CANCELLED"));
+        long id = propose("{\"actionType\":\"INVOICE_CANCEL\",\"targetId\":6,\"reason\":\"Lập nhầm\"}");
+        mvc.perform(post("/api/approvals/" + id + "/approve").with(ADMIN)).andExpect(status().isOk());
+        mvc.perform(get("/api/invoices/6").with(ADMIN)).andExpect(jsonPath("$.invoice.status").value("CANCELLED"));
         mvc.perform(json(post("/api/invoices/generate"), "{\"billingPeriod\":\"2026-11\"}").with(STAFF))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.created").value(1))

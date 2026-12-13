@@ -1,11 +1,12 @@
 (() => {
   const user = Layout.mount('payments', 'Quản lý thu phí');
   if (!user) return;
-  const isStaff = can('billing.operate');
-  const canCancelDirect = can('invoices.cancel');
+  const isStaff = user.role !== 'student';       // xem hóa đơn của mọi sinh viên
+  const canOperate = can('billing.operate');      // nhân viên: lập hóa đơn, thu tiền, ghi chỉ số
+  const canCancelDirect = false;                  // hủy hóa đơn luôn qua đề xuất – duyệt
   const canProposeCancel = can('invoices.propose');
   const root = document.getElementById('content');
-  const state = { status: '', period: '', q: '', overdue: false, invoices: [], readingPeriod: UI.currentPeriod() };
+  const state = { status: '', period: '', q: '', overdue: false, pq: '', readingPeriod: UI.currentPeriod() };
 
   root.innerHTML = `
     <div class="row g-3 mb-3" id="summary"></div>
@@ -21,24 +22,28 @@
             ${isStaff ? `<div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
               <input id="fQ" class="form-control" placeholder="Mã hóa đơn, mã HĐ, mã SV, họ tên..."></div>` : ''}
             <input id="fPeriod" type="month" class="form-control" style="width:auto" title="Kỳ thanh toán">
-            <select id="fStatus" class="form-select" style="width:auto">${UI.options('invoice', '', 'Tất cả trạng thái')}</select>
             <div class="form-check align-self-center ms-1"><input class="form-check-input" type="checkbox" id="fOverdue"><label class="form-check-label" for="fOverdue">Quá hạn</label></div>
           </div>
-          ${isStaff ? `<div class="d-flex gap-2">
+          ${canOperate ? `<div class="d-flex gap-2">
             <button class="btn btn-outline-primary" id="btnFee"><i class="bi bi-plus-circle me-1"></i>Thêm phí khác</button>
             <button class="btn btn-primary" id="btnGen"><i class="bi bi-lightning-charge me-1"></i>Lập hóa đơn kỳ</button></div>` : ''}
         </div>
-        <div class="table-responsive"><table class="table table-x">
+        <div class="d-flex flex-wrap gap-2 mb-3" id="sTabs"></div>
+        <div class="table-responsive il-scroll" id="invScroll"><table class="table table-x">
           <thead><tr><th>Mã hóa đơn</th>${isStaff ? '<th>Sinh viên</th>' : ''}<th>Kỳ</th><th class="text-end">Tổng tiền</th><th class="text-end">Đã trả</th><th class="text-end">Còn nợ</th><th>Hạn</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
           <tbody id="invBody"></tbody></table></div>
-        <div class="text-muted small mt-2" id="invCount"></div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2">
+          <div class="text-muted small" id="invCount"></div>
+          <nav><ul class="pagination pagination-sm mb-0" id="invPager"></ul></nav>
+        </div>
       </div>
     </div>
     <div data-pane="readings" class="d-none">
       <div class="card-x">
         <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
           <div class="d-flex gap-2 align-items-center"><label class="small fw-semibold">Kỳ</label><input id="rPeriod" type="month" class="form-control" style="width:auto" value="${state.readingPeriod}"></div>
-          <button class="btn btn-primary" id="btnReading"><i class="bi bi-plus-lg me-1"></i>Ghi chỉ số</button>
+          ${canOperate ? '<button class="btn btn-primary" id="btnReading"><i class="bi bi-plus-lg me-1"></i>Ghi chỉ số</button>'
+            : can('billing.editReading') ? '<button class="btn btn-outline-primary" id="btnReading"><i class="bi bi-pencil-square me-1"></i>Điều chỉnh chỉ số đã nhập</button>' : ''}
         </div>
         <div class="table-responsive"><table class="table table-x">
           <thead><tr><th>Phòng</th><th>Loại</th><th class="text-end">Chỉ số cũ</th><th class="text-end">Chỉ số mới</th><th class="text-end">Tiêu thụ</th><th class="text-end">Đơn giá</th><th class="text-end">Thành tiền</th><th>Ghi lúc</th></tr></thead>
@@ -47,23 +52,28 @@
       </div>
     </div>
     <div data-pane="payments" class="d-none">
-      <div class="card-x"><div class="table-responsive"><table class="table table-x">
+      <div class="card-x">
+        ${isStaff ? `<div class="input-group mb-3" style="max-width:320px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+          <input id="pQ" class="form-control" placeholder="Mã hóa đơn, họ tên, mã giao dịch..." autocomplete="off"></div>` : ''}
+        <div class="table-responsive il-scroll" id="pScroll"><table class="table table-x">
         <thead><tr><th>Thời điểm</th><th>Hóa đơn</th>${isStaff ? '<th>Sinh viên</th>' : ''}<th class="text-end">Số tiền</th><th>Phương thức</th><th>Mã giao dịch</th><th>Người ghi nhận</th></tr></thead>
-        <tbody id="pBody"></tbody></table></div></div>
+        <tbody id="pBody"></tbody></table></div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2">
+          <div class="text-muted small" id="pCount"></div>
+          <nav><ul class="pagination pagination-sm mb-0" id="pPager"></ul></nav>
+        </div></div>
     </div>`;
 
   const $ = s => root.querySelector(s);
   const invCols = isStaff ? 9 : 8;
 
-  const loadSummary = () => {
-    const open = state.invoices.filter(i => i.status !== 'CANCELLED');
-    const debt = open.reduce((s, i) => s + Number(i.remainingAmount), 0);
-    const overdue = open.filter(i => i.overdue);
-    const paid = open.reduce((s, i) => s + Number(i.paidAmount), 0);
+  const renderSummary = sum => {
+    const by = sum.byStatus || {};
     $('#summary').innerHTML = `
-      <div class="col-md-4">${UI.stat('bi-receipt', 'g1', open.length, isStaff ? 'Hóa đơn (theo bộ lọc)' : 'Hóa đơn của bạn')}</div>
-      <div class="col-md-4">${UI.stat('bi-cash-stack', 'g2', UI.money(paid), 'Đã thanh toán', 'fs-5')}</div>
-      <div class="col-md-4">${UI.stat('bi-exclamation-circle-fill', 'g4', UI.money(debt), `Còn nợ${overdue.length ? ` · ${overdue.length} hóa đơn quá hạn` : ''}`, 'fs-5')}</div>`;
+      <div class="col-md-4">${UI.stat('bi-receipt', 'g1', Number((sum.all || 0) - (by.CANCELLED || 0)).toLocaleString('vi-VN'), isStaff ? 'Hóa đơn (theo bộ lọc)' : 'Hóa đơn của bạn')}</div>
+      <div class="col-md-4">${UI.stat('bi-cash-stack', 'g2', UI.money(sum.paid || 0), 'Đã thanh toán', 'fs-5')}</div>
+      <div class="col-md-4">${UI.stat('bi-exclamation-circle-fill', 'g4', UI.money(sum.debt || 0), `Còn nợ${sum.overdue ? ` · ${sum.overdue} hóa đơn quá hạn` : ''}`, 'fs-5')}</div>`;
+    $('#sTabs').innerHTML = UI.statusTabs('invoice', state.status, by, sum.all, isStaff && sum.claimed ? [] : []);
   };
 
   const invActions = i => {
@@ -71,18 +81,13 @@
     const payable = i.status !== 'CANCELLED' && Number(i.remainingAmount) > 0;
     if (payable && can('invoices.payQr')) html += `<button class="btn btn-sm btn-light ms-1" data-act="qr" data-id="${i.id}" title="Mã VietQR chuyển khoản"><i class="bi bi-qr-code text-primary"></i></button>`;
     if (!isStaff) return html;
-    if (payable) html += `<button class="btn btn-sm btn-success ms-1" data-act="pay" data-id="${i.id}">Thu tiền</button>`;
+    if (payable && canOperate) html += `<button class="btn btn-sm btn-success ms-1" data-act="pay" data-id="${i.id}">Thu tiền</button>`;
     if ((canCancelDirect || canProposeCancel) && i.status === 'UNPAID' && Number(i.paidAmount) === 0)
       html += `<button class="btn btn-sm btn-light ms-1" data-act="cancel" data-id="${i.id}" title="${canCancelDirect ? 'Hủy hóa đơn' : 'Đề xuất hủy hóa đơn'}"><i class="bi ${canCancelDirect ? 'bi-x-circle' : 'bi-send'} text-danger"></i></button>`;
     return html;
   };
 
-  const loadInvoices = async () => {
-    const body = $('#invBody');
-    body.innerHTML = UI.loading(invCols);
-    try {
-      state.invoices = await Http.get('/api/invoices', { status: state.status, period: state.period, q: state.q, overdue: state.overdue });
-      body.innerHTML = state.invoices.map(i => `<tr class="${i.overdue ? 'table-danger' : ''}">
+  const invRow = i => `<tr data-row-id="${i.id}" class="il-row-enter ${i.overdue ? 'table-danger' : ''}">
           <td class="fw-semibold">${UI.esc(i.invoiceCode)}</td>
           ${isStaff ? `<td>${UI.esc(i.studentName)}<div class="small text-muted">${UI.esc(i.studentCode)}</div></td>` : ''}
           <td>${UI.period(i.billingPeriod)}</td>
@@ -91,17 +96,20 @@
           <td class="text-end ${Number(i.remainingAmount) > 0 ? 'text-danger fw-semibold' : ''}">${UI.money(i.remainingAmount)}</td>
           <td class="text-nowrap">${UI.date(i.dueDate)}</td>
           <td>${UI.badge('invoice', i.status)}${i.overdue ? ' <span class="badge-s b-red">Quá hạn</span>' : ''}${i.transferClaimedAt && i.remainingAmount > 0 ? '<div><span class="badge text-bg-warning mt-1"><i class="bi bi-hourglass-split"></i> Chờ xác nhận CK</span></div>' : ''}</td>
-          <td class="text-end text-nowrap">${invActions(i)}</td></tr>`).join('') || UI.empty(invCols);
-      $('#invCount').textContent = `${state.invoices.length} hóa đơn`;
-      loadSummary();
-    } catch (e) {
-      body.innerHTML = UI.errorRow(invCols, e.message);
-    }
-  };
+          <td class="text-end text-nowrap">${invActions(i)}</td></tr>`;
+  const invPaged = PagedList.create({
+    scroller: $('#invScroll'), body: $('#invBody'), pager: $('#invPager'), count: $('#invCount'),
+    cols: invCols, size: 100, rowHeight: 58, unit: 'hóa đơn', emptyText: 'Không có hóa đơn phù hợp',
+    row: invRow, skeleton: () => UI.skeletonRow(invCols),
+    fetch: (offset, limit) => Http.get('/api/invoices/page', { status: state.status, period: state.period, q: state.q, overdue: state.overdue, offset, limit }),
+    onSummary: renderSummary
+  });
+  // Sau thao tác: giữ trang đang xem
+  const loadInvoices = () => invPaged.reload(true);
 
   const detailBody = d => {
     const i = d.invoice;
-    const editable = isStaff && i.status === 'UNPAID' && d.payments.length === 0;
+    const editable = (canOperate || can('invoices.removeItem')) && i.status === 'UNPAID' && d.payments.length === 0;
     return `
       <div class="row g-3 mb-3">
         <div class="col-md-5"><div class="small text-muted">Sinh viên</div><div class="fw-semibold">${UI.esc(i.studentName)} (${UI.esc(i.studentCode)})</div></div>
@@ -120,7 +128,7 @@
           <tr><th colspan="4" class="text-end">Còn nợ</th><th class="text-end text-danger">${UI.money(i.remainingAmount)}</th>${editable ? '<th></th>' : ''}</tr>
         </tfoot>
       </table>
-      ${editable ? `<div class="row g-2 align-items-end mb-3" id="addItemRow">
+      ${editable && canOperate ? `<div class="row g-2 align-items-end mb-3" id="addItemRow">
         <div class="col-md-6"><label class="form-label small fw-semibold">Thêm khoản phí khác</label><input class="form-control" id="itemDesc" placeholder="VD: Phí gửi xe" maxlength="255"></div>
         <div class="col-md-4"><input class="form-control" id="itemAmount" type="number" min="1" step="1000" placeholder="Số tiền"></div>
         <div class="col-md-2"><button type="button" class="btn btn-outline-primary w-100" id="itemAdd">Thêm</button></div></div>` : ''}
@@ -349,19 +357,18 @@
     });
   };
 
-  const loadPayments = async () => {
-    const body = $('#pBody');
-    const cols = isStaff ? 7 : 6;
-    body.innerHTML = UI.loading(cols);
-    try {
-      const rows = await Http.get('/api/payments');
-      body.innerHTML = rows.map(p => `<tr><td>${UI.datetime(p.paidAt)}</td><td>${UI.esc(p.invoiceCode)}</td>
+  const pCols = isStaff ? 7 : 6;
+  const payPaged = PagedList.create({
+    scroller: $('#pScroll'), body: $('#pBody'), pager: $('#pPager'), count: $('#pCount'),
+    cols: pCols, size: 100, rowHeight: 50, unit: 'lần thanh toán', emptyText: 'Chưa có thanh toán',
+    skeleton: () => UI.skeletonRow(pCols),
+    row: p => `<tr class="il-row-enter"><td>${UI.datetime(p.paidAt)}</td><td>${UI.esc(p.invoiceCode)}</td>
         ${isStaff ? `<td>${UI.esc(p.studentName)}</td>` : ''}<td class="text-end fw-semibold">${UI.money(p.amount)}</td>
-        <td>${UI.label('method', p.paymentMethod)}</td><td>${UI.esc(p.transactionCode || '—')}</td><td>${UI.esc(p.recordedBy || '')}</td></tr>`).join('') || UI.empty(cols, 'Chưa có thanh toán');
-    } catch (e) {
-      body.innerHTML = UI.errorRow(cols, e.message);
-    }
-  };
+        <td>${UI.label('method', p.paymentMethod)}</td><td>${UI.esc(p.transactionCode || '—')}</td><td>${UI.esc(p.recordedBy || '')}</td></tr>`,
+    fetch: (offset, limit) => Http.get('/api/payments/page', { q: state.pq, offset, limit })
+  });
+  const loadPayments = () => payPaged.reload();
+  if ($('#pQ')) $('#pQ').oninput = UI.debounce(e => { state.pq = e.target.value.trim(); payPaged.reload(); }, 350);
 
   root.querySelectorAll('[data-tab]').forEach(btn => btn.onclick = () => {
     root.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b === btn));
@@ -370,7 +377,7 @@
     if (btn.dataset.tab === 'payments') loadPayments();
   });
 
-  const findInv = id => state.invoices.find(i => i.id == id);
+  const findInv = id => invPaged.find(id);
   $('#invBody').addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -383,15 +390,17 @@
   if (payParam) openQr(payParam);
   const focusId = DeepLink.take('id');
   if (focusId) openDetail(focusId);
-  if ($('#fQ')) $('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); loadInvoices(); });
-  $('#fPeriod').onchange = e => { state.period = e.target.value; loadInvoices(); };
-  $('#fStatus').onchange = e => { state.status = e.target.value; loadInvoices(); };
-  $('#fOverdue').onchange = e => { state.overdue = e.target.checked; loadInvoices(); };
-  if (isStaff) {
+  if ($('#fQ')) $('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); invPaged.reload(); }, 350);
+  $('#fPeriod').onchange = e => { state.period = e.target.value; invPaged.reload(); };
+  $('#sTabs').onclick = e => { const b = e.target.closest('[data-st]'); if (b) { state.status = b.dataset.st; invPaged.reload(); } };
+  $('#fOverdue').onchange = e => { state.overdue = e.target.checked; invPaged.reload(); };
+  if (canOperate) {
     $('#btnGen').onclick = openGenerate;
     $('#btnFee').onclick = openOtherFee;
-    $('#btnReading').onclick = openReading;
+  }
+  if ($('#btnReading')) $('#btnReading').onclick = openReading;
+  if (isStaff) {
     $('#rPeriod').onchange = e => { state.readingPeriod = e.target.value; loadReadings(); };
   }
-  loadInvoices();
+  invPaged.reload();
 })();

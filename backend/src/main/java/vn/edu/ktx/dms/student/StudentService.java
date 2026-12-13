@@ -58,6 +58,26 @@ public class StudentService {
                 .toList();
     }
 
+    /** Một đoạn danh sách sinh viên + số đang ở / chưa có phòng (theo từ khóa) cho bộ lọc. */
+    @Transactional(readOnly = true)
+    public vn.edu.ktx.dms.common.PageResult<StudentResponse> page(String keyword, StudentStatus status, Boolean residing,
+                                                                  String building, int offset, int limit) {
+        List<StudentResponse> base = list(keyword, null, null, status, null, null);
+        String b = building == null ? "" : building.trim();
+        Map<Long, RoomAssignment> active = b.isEmpty() ? Map.of() : activeAssignmentByStudent();
+        long residingCount = base.stream().filter(s -> s.roomCode() != null).count();
+        List<StudentResponse> rows = base.stream()
+                .filter(s -> residing == null || (s.roomCode() != null) == residing)
+                .filter(s -> {
+                    if (b.isEmpty()) return true;
+                    RoomAssignment a = active.get(s.id());
+                    return a != null && b.equalsIgnoreCase(a.getRoom().getBuilding());
+                })
+                .toList();
+        return vn.edu.ktx.dms.common.PageResult.slice(rows, offset, limit,
+                Map.of("all", (long) base.size(), "residing", residingCount, "notResiding", base.size() - residingCount));
+    }
+
     @Transactional(readOnly = true)
     public List<StudentResponse> listResidents(String keyword, Long roomId, String faculty, String className) {
         return list(keyword, faculty, className, null, true, roomId);
@@ -88,6 +108,10 @@ public class StudentService {
         student.setPhoneNumber(clean(req.phoneNumber()));
         student.setEmail(clean(req.email()));
         student.setAddress(clean(req.address()));
+        student.setHometown(clean(req.hometown()));
+        student.setEthnicity(clean(req.ethnicity()));
+        student.setIdNumber(clean(req.idNumber()));
+        student.setPriorityGroup(req.priorityGroup());
         student.setUpdatedAt(LocalDateTime.now(clock));
         RoomAssignment active = assignmentRepository.findByStudentIdAndStatus(studentId, AssignmentStatus.ACTIVE).orElse(null);
         return toResponse(student, active);
@@ -133,6 +157,10 @@ public class StudentService {
         student.setClassName(clean(req.className()));
         student.setFaculty(clean(req.faculty()));
         student.setAddress(clean(req.address()));
+        student.setHometown(clean(req.hometown()));
+        student.setEthnicity(clean(req.ethnicity()));
+        student.setIdNumber(clean(req.idNumber()));
+        student.setPriorityGroup(req.priorityGroup());
         student.setStatus(StudentStatus.ACTIVE);
         student.setAccount(account);
         student.setCreatedAt(now);
@@ -221,6 +249,10 @@ public class StudentService {
         student.setClassName(clean(req.className()));
         student.setFaculty(clean(req.faculty()));
         student.setAddress(clean(req.address()));
+        student.setHometown(clean(req.hometown()));
+        student.setEthnicity(clean(req.ethnicity()));
+        student.setIdNumber(clean(req.idNumber()));
+        student.setPriorityGroup(req.priorityGroup());
         if (req.status() != null) {
             student.setStatus(req.status());
         }
@@ -306,6 +338,8 @@ public class StudentService {
         return new StudentResponse(
                 s.getId(), s.getStudentCode(), s.getFullName(), s.getDateOfBirth(), s.getGender(),
                 s.getPhoneNumber(), s.getEmail(), s.getClassName(), s.getFaculty(), s.getAddress(),
+                s.getHometown(), s.getEthnicity(), s.getIdNumber(), s.getPriorityGroup(),
+                s.getPriorityGroup() == null ? null : s.getPriorityGroup().label(),
                 s.getStatus(),
                 account == null ? null : account.getId(),
                 account == null ? null : account.getUsername(),

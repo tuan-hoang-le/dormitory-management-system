@@ -120,3 +120,34 @@ INSERT INTO maintenance_request_history (request_id, updated_by, old_status, new
 INSERT INTO staff_buildings (account_id, building) VALUES
 (2, 'A'),
 (2, 'B');
+
+-- Hồ sơ nhân viên
+UPDATE accounts SET phone_number = '0988000001', position = 'Trưởng ban quản lý' WHERE username = 'admin';
+UPDATE accounts SET phone_number = '0988000002', position = 'Cán bộ quản lý tòa A, B' WHERE username = 'staff';
+UPDATE accounts SET phone_number = '0988000003', position = 'Kỹ thuật viên điện nước' WHERE username = 'kythuat';
+
+-- Hồ sơ sinh viên bổ sung (quê quán, dân tộc, CCCD, diện ưu tiên)
+UPDATE students SET hometown = 'Hà Nội',    ethnicity = 'Kinh', id_number = '001204001234' WHERE student_code = 'SV001';
+UPDATE students SET hometown = 'Nam Định',  ethnicity = 'Kinh', id_number = '036304005678', priority_group = 'HO_NGHEO' WHERE student_code = 'SV002';
+UPDATE students SET hometown = 'Thanh Hóa', ethnicity = 'Mường', id_number = '038203009012', priority_group = 'DAN_TOC_THIEU_SO' WHERE student_code = 'SV003';
+UPDATE students SET hometown = 'Hải Phòng', ethnicity = 'Kinh' WHERE student_code = 'SV004';
+
+-- Giá thuê theo loại phòng
+INSERT INTO room_type_prices (room_type, monthly_price, description, updated_at) VALUES
+('Tiêu chuẩn 4 người', 600000, 'Có điều hòa, vệ sinh khép kín', '2026-08-01 08:00:00'),
+('Tiêu chuẩn 6 người', 450000, 'Quạt trần, vệ sinh khép kín',   '2026-08-01 08:00:00'),
+('Phòng đôi',          900000, 'Phòng 2 người, có ban công',    '2026-08-01 08:00:00');
+
+-- Thiết bị theo phòng
+INSERT INTO equipment (equipment_code, name, room_id, quantity, unit_value, status, note, created_at, updated_at) VALUES
+('TB-A101-01', 'Giường tầng',      1, 2, 2500000, 'GOOD',   NULL,                         '2026-08-01 08:00:00', '2026-08-01 08:00:00'),
+('TB-A101-02', 'Điều hòa',         1, 1, 8000000, 'GOOD',   NULL,                         '2026-08-01 08:00:00', '2026-08-01 08:00:00'),
+('TB-A101-03', 'Quạt trần',        1, 2, 600000,  'GOOD',   'Đã thay bạc đạn 18/11/2026', '2026-08-01 08:00:00', '2026-11-18 16:00:00'),
+('TB-B201-01', 'Giường tầng',      3, 3, 2500000, 'GOOD',   NULL,                         '2026-08-01 08:00:00', '2026-08-01 08:00:00'),
+('TB-B201-02', 'Vòi nước bồn rửa', 3, 1, 350000,  'BROKEN', 'Rò rỉ, đang chờ sửa',         '2026-08-01 08:00:00', '2026-11-28 09:00:00'),
+('TB-KHO-01',  'Bóng đèn LED',     NULL, 20, 80000, 'GOOD', 'Tồn kho',                    '2026-08-01 08:00:00', '2026-08-01 08:00:00');
+
+-- Vi phạm nội quy
+INSERT INTO violations (violation_code, student_id, violation_date, rule_violated, description, penalty, status, recorded_by, resolved_by, resolution_note, resolved_at, created_at) VALUES
+('VP261020-0001', 3, '2026-10-20', 'Về ký túc xá sau giờ quy định', 'Về lúc 23h45, quá giờ đóng cửa', 'Nhắc nhở lần 1', 'RESOLVED', 2, 2, 'Sinh viên đã ký cam kết', '2026-10-21 08:00:00', '2026-10-20 23:50:00'),
+('VP261205-0002', 2, '2026-12-05', 'Sử dụng thiết bị điện công suất lớn', 'Dùng bếp điện trong phòng', 'Thu giữ thiết bị, cảnh cáo', 'PENDING', 2, NULL, NULL, NULL, '2026-12-05 20:00:00');

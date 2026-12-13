@@ -93,7 +93,7 @@ class StudentSelfServiceTest {
         int id = JsonPath.read(body(mvc.perform(json(post("/api/contract-requests/contract/1"),
                 "{\"type\":\"TERMINATE\",\"reason\":\"Chuyển ra ngoài ở\"}").with(SV001))), "$.id");
         // Nhân viên chấp nhận → tự tạo đề xuất cho quản trị viên
-        String forwarded = body(mvc.perform(json(post("/api/contract-requests/" + id + "/approve"), "{\"date\":\"2026-12-06\"}").with(STAFF))
+        String forwarded = body(mvc.perform(json(post("/api/contract-requests/" + id + "/approve"), "{\"date\":\"2026-12-20\"}").with(STAFF))
                 .andExpect(jsonPath("$.status").value("FORWARDED")));
         int approvalId = JsonPath.read(forwarded, "$.approvalId");
         mvc.perform(get("/api/notifications").with(ADMIN))

@@ -36,6 +36,26 @@
       </div>`;
   };
 
+  /** Quản trị viên giám sát: gom các việc chỉ quản trị viên làm được, mỗi việc dẫn thẳng tới chức năng. */
+  const loadAdminTasks = async d => {
+    const box = document.getElementById('adminTasks');
+    try {
+      const [staff, violations, priceTypes] = await Promise.all([
+        Http.get('/api/staff-members'), Http.get('/api/violations', { status: 'PENDING' }), Http.get('/api/room-types')]);
+      const uncovered = staff.buildings.filter(b => !b.dedicatedStaff.length);
+      const noPrice = priceTypes.filter(p => p.monthlyPrice == null);
+      const item = (icon, cls, n, text, href, cta) => `<div class="col-md-6 col-xl-3"><a href="${href}" class="text-decoration-none text-dark">
+        <div class="border rounded-3 p-3 h-100 ${n ? '' : 'opacity-50'}"><div class="d-flex align-items-center gap-2"><i class="bi ${icon} fs-4 ${cls}"></i>
+          <span class="fs-4 fw-bold">${n}</span></div><div class="small">${text}</div><div class="small fw-semibold text-primary mt-1">${cta} <i class="bi bi-arrow-right"></i></div></div></a></div>`;
+      box.innerHTML = `<h6 class="fw-bold mb-3"><i class="bi bi-person-check me-1"></i>Việc cần quản trị viên xử lý</h6><div class="row g-3">
+        ${item('bi-check2-square', 'text-warning', d.pendingApprovals, 'Đề xuất của nhân viên chờ duyệt', 'approvals.html', 'Phê duyệt')}
+        ${item('bi-person-plus', 'text-primary', staff.pendingRequests.length, 'Sự cố chưa có người nhận', 'staff.html', 'Giao việc')}
+        ${item('bi-geo-alt', 'text-danger', uncovered.length, uncovered.length ? 'Tòa chưa có nhân viên riêng: ' + uncovered.map(b => b.building).join(', ') : 'Tòa chưa có nhân viên riêng', 'staff.html', 'Phân tòa')}
+        ${item('bi-tags', 'text-secondary', noPrice.length, 'Loại phòng chưa có giá thuê', 'rooms.html', 'Cấu hình giá')}
+      </div><div class="small text-muted mt-2"><i class="bi bi-eye me-1"></i>Vi phạm chưa xử lý: <b>${violations.length}</b> · Nghiệp vụ hằng ngày do nhân viên thực hiện, quản trị viên theo dõi ở chế độ giám sát.</div>`;
+    } catch (e) { box.innerHTML = `<div class="text-danger small">${UI.esc(e.message)}</div>`; }
+  };
+
   const renderStaff = d => {
     const r = d.rooms;
     const isAdmin = user.role === 'admin';
@@ -44,12 +64,13 @@
       <div class="row g-3 mb-3">
         <div class="col-md-3">${UI.stat('bi-door-open-fill', 'g1', `${r.occupiedBeds}/${r.availableCapacity}`, 'Chỗ đang sử dụng', 'fs-5', `<div class="small text-muted">Lấp đầy ${r.utilizationRate}% · ${r.totalRooms} phòng</div>`)}</div>
         <div class="col-md-3">${UI.stat('bi-clipboard-check-fill', 'g2', d.pendingRegistrations, 'Đăng ký chờ duyệt')}</div>
-        <div class="col-md-3">${UI.stat('bi-tools', 'g4', d.pendingRequests + d.inProgressRequests, 'Sự cố chưa xong', 'fs-5', `<div class="small text-muted">${d.pendingRequests} chờ tiếp nhận · ${d.myAssignedRequests} việc của bạn</div>`)}</div>
+        <div class="col-md-3">${UI.stat('bi-tools', 'g4', d.pendingRequests + d.inProgressRequests, 'Sự cố chưa xong', 'fs-5', `<div class="small text-muted">${d.pendingRequests} ${isAdmin ? 'chưa giao việc' : 'chờ tiếp nhận · ' + d.myAssignedRequests + ' việc của bạn'}</div>`)}</div>
         <div class="col-md-3">${UI.stat('bi-exclamation-triangle-fill', 'g3', d.overdueInvoices, 'Hóa đơn quá hạn', 'fs-5', `<div class="small text-danger">${UI.money(d.overdueAmount)}</div>`)}</div>
       </div>
       ${d.pendingApprovals ? `<div class="alert ${isAdmin ? 'alert-warning' : 'alert-info'} d-flex justify-content-between align-items-center">
         <span><i class="bi bi-check2-square me-2"></i>${isAdmin ? `Có <b>${d.pendingApprovals}</b> đề xuất đang chờ bạn duyệt.` : `Bạn có <b>${d.pendingApprovals}</b> đề xuất đang chờ quản trị viên duyệt.`}</span>
         ${link('approvals.html', isAdmin ? 'Duyệt ngay' : 'Xem')}</div>` : ''}
+      ${isAdmin ? '<div class="card-x mb-3" id="adminTasks"><div class="text-muted small">Đang tải việc cần quản trị viên xử lý...</div></div>' : ''}
       <div class="row g-3">
         <div class="col-lg-4"><div class="card-x h-100"><h6 class="fw-bold">Tình trạng phòng</h6><canvas id="chRooms" height="220"></canvas></div></div>
         <div class="col-lg-4"><div class="card-x h-100">
@@ -64,6 +85,7 @@
             <div class="small text-muted">${UI.esc(q.roomCode)} · ${UI.esc(q.studentName)} · ${UI.datetime(q.createdAt)}</div></li>`).join('') || '<li class="text-muted small py-2">Không có sự cố khẩn</li>'}</ul>
         </div></div>
       </div>`;
+    if (isAdmin) loadAdminTasks(d);
     if (window.Chart) {
       new Chart(document.getElementById('chRooms'), {
         type: 'doughnut',

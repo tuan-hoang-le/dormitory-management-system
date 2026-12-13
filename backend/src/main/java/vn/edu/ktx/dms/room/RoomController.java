@@ -26,6 +26,19 @@ public class RoomController {
         return roomService.list(q, roomType, floor, status, minFree);
     }
 
+    /** Danh sách phân đoạn cho bảng tải dần (mọi vai trò; phạm vi như GET /api/rooms). */
+    @GetMapping("/page")
+    public vn.edu.ktx.dms.common.PageResult<RoomResponse> page(@RequestParam(required = false) String q,
+                                                              @RequestParam(required = false) String building,
+                                                              @RequestParam(required = false) String roomType,
+                                                              @RequestParam(required = false) Integer floor,
+                                                              @RequestParam(required = false) RoomStatus status,
+                                                              @RequestParam(defaultValue = "false") boolean availableOnly,
+                                                              @RequestParam(defaultValue = "0") int offset,
+                                                              @RequestParam(defaultValue = "40") int limit) {
+        return roomService.page(q, building, roomType, floor, status, availableOnly, offset, limit);
+    }
+
     @GetMapping("/available")
     public List<RoomResponse> available(@RequestParam(required = false) String q,
                                         @RequestParam(required = false) String roomType,

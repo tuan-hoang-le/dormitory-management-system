@@ -1,10 +1,11 @@
 (() => {
   const user = Layout.mount('requests', 'Sự cố & yêu cầu sửa chữa');
   if (!user) return;
-  const isStaff = can('requests.handle');
-  const isAdmin = can('requests.assignOthers');
+  const isStaff = user.role !== 'student';         // xem yêu cầu của mọi sinh viên (trong khu phụ trách)
+  const canHandle = can('requests.handle');        // nhân viên: tự nhận, từ chối, cập nhật, hoàn tất
+  const isAdmin = can('requests.assignOthers');    // quản trị viên: giao việc, đổi người phụ trách
   const root = document.getElementById('content');
-  const state = { status: '', category: '', q: '', from: '', to: '', mine: false, sort: 'new', rows: [], staff: [], residence: null };
+  const state = { status: '', category: '', q: '', from: '', to: '', mine: false, sort: 'newest', staff: [], residence: null };
   const PRIORITY_RANK = { HIGH: 3, MEDIUM: 2, LOW: 1 };
   let focusId = DeepLink.take('id');
 
@@ -15,45 +16,40 @@
         <div class="d-flex flex-wrap gap-2">
           ${isStaff ? `<div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
             <input id="fQ" class="form-control" placeholder="Mã YC, phòng, sinh viên..."></div>` : ''}
-          <select id="fStatus" class="form-select" style="width:auto">${UI.options('request', '', 'Tất cả trạng thái')}</select>
           <select id="fCat" class="form-select" style="width:auto">${UI.options('category', '', 'Tất cả loại sự cố')}</select>
           <input id="fFrom" type="date" class="form-control" style="width:auto" title="Gửi từ ngày">
           <input id="fTo" type="date" class="form-control" style="width:auto" title="Đến ngày">
-          <select id="fSort" class="form-select" style="width:auto"><option value="new">Mới nhất</option><option value="old">Cũ nhất</option><option value="priority">Ưu tiên cao trước</option></select>
+          <select id="fSort" class="form-select" style="width:auto"><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option><option value="priority">Ưu tiên cao trước</option></select>
           ${isStaff ? '<div class="form-check align-self-center ms-1"><input class="form-check-input" type="checkbox" id="fMine"><label class="form-check-label" for="fMine">Việc của tôi</label></div>' : ''}
         </div>
         ${isStaff ? '' : '<button class="btn btn-primary" id="btnAdd"><i class="bi bi-plus-lg me-1"></i>Gửi yêu cầu</button>'}
       </div>
-      <div class="table-responsive"><table class="table table-x">
+      <div class="d-flex flex-wrap gap-2 mb-3" id="sTabs"></div>
+      <div class="table-responsive il-scroll" id="scroller"><table class="table table-x">
         <thead><tr><th>Mã YC</th><th>Ngày gửi</th>${isStaff ? '<th>Sinh viên</th>' : ''}<th>Phòng</th><th>Tiêu đề</th><th>Loại</th><th>Ưu tiên</th><th>Phụ trách</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
         <tbody id="tbody"></tbody></table></div>
-      <div class="text-muted small mt-2" id="count"></div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2">
+        <div class="text-muted small" id="count"></div>
+        <nav><ul class="pagination pagination-sm mb-0" id="pager"></ul></nav>
+      </div>
     </div>`;
 
   const $ = s => root.querySelector(s);
   const cols = isStaff ? 10 : 9;
-  const canWork = r => r.status === 'IN_PROGRESS' && (isAdmin || r.assignedToId === user.id);
+  const canWork = r => r.status === 'IN_PROGRESS' && canHandle && r.assignedToId === user.id;
 
   const actions = r => {
     const b = (act, icon, title, cls = 'text-primary') => `<button class="btn btn-sm btn-light" data-act="${act}" data-id="${r.id}" title="${title}"><i class="bi ${icon} ${cls}"></i></button>`;
     let html = b('view', 'bi-eye', 'Chi tiết & lịch sử');
     if (!isStaff) return html + (r.status === 'PENDING' ? b('cancel', 'bi-x-circle', 'Hủy yêu cầu', 'text-danger') : '');
-    if (r.status === 'PENDING') html += b('accept', 'bi-check2-circle', 'Tiếp nhận & phân công', 'text-success') + b('reject', 'bi-slash-circle', 'Từ chối', 'text-danger');
-    if (canWork(r)) html += b('progress', 'bi-journal-plus', 'Cập nhật tiến độ') + b('resolve', 'bi-patch-check', 'Hoàn tất', 'text-success') + (isAdmin ? b('reassign', 'bi-person-gear', 'Đổi người phụ trách') : '');
+    if (r.status === 'PENDING' && canHandle) html += b('accept', 'bi-check2-circle', 'Tự nhận xử lý', 'text-success') + b('reject', 'bi-slash-circle', 'Từ chối', 'text-danger');
+    if (r.status === 'PENDING' && isAdmin) html += b('accept', 'bi-person-plus', 'Giao việc cho nhân viên', 'text-success');
+    if (canWork(r)) html += b('progress', 'bi-journal-plus', 'Cập nhật tiến độ') + b('resolve', 'bi-patch-check', 'Hoàn tất', 'text-success');
+    if (r.status === 'IN_PROGRESS' && isAdmin) html += b('reassign', 'bi-person-gear', 'Đổi người phụ trách');
     return html;
   };
 
-  const sorted = rows => {
-    const copy = [...rows];
-    if (state.sort === 'old') copy.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    else if (state.sort === 'priority') copy.sort((a, b) => (PRIORITY_RANK[b.priority] || 0) - (PRIORITY_RANK[a.priority] || 0) || b.createdAt.localeCompare(a.createdAt));
-    else copy.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return copy;
-  };
-
-  const render = () => {
-    const rows = sorted(state.rows);
-    $('#tbody').innerHTML = rows.map(r => `<tr>
+  const rowHtml = r => `<tr data-row-id="${r.id}" class="il-row-enter">
         <td class="fw-semibold text-nowrap">${UI.esc(r.requestCode)}</td>
         <td class="text-nowrap">${UI.datetime(r.createdAt)}</td>
         ${isStaff ? `<td>${UI.esc(r.studentName)}<div class="small text-muted">${UI.esc(r.studentCode)}</div></td>` : ''}
@@ -63,20 +59,17 @@
         <td>${UI.badge('priority', r.priority)}</td>
         <td class="small">${UI.esc(r.assignedToName || '—')}</td>
         <td>${UI.badge('request', r.status)}</td>
-        <td class="text-end text-nowrap">${actions(r)}</td></tr>`).join('') || UI.empty(cols);
-    $('#count').textContent = `${rows.length} yêu cầu`;
-  };
+        <td class="text-end text-nowrap">${actions(r)}</td></tr>`;
 
-  const load = async () => {
-    $('#tbody').innerHTML = UI.loading(cols);
-    try {
-      state.rows = await Http.get('/api/maintenance-requests', { status: state.status, category: state.category, q: state.q, from: state.from, to: state.to, mine: state.mine });
-      render();
-      if (focusId) { const id = focusId; focusId = null; openDetail(state.rows.find(r => r.id == id) || { id, requestCode: '' }); }
-    } catch (e) {
-      $('#tbody').innerHTML = UI.errorRow(cols, e.message);
-    }
-  };
+  const paged = PagedList.create({
+    scroller: $('#scroller'), body: $('#tbody'), pager: $('#pager'), count: $('#count'),
+    cols, size: 100, rowHeight: 58, unit: 'yêu cầu', emptyText: 'Không có yêu cầu phù hợp',
+    row: rowHtml, skeleton: () => UI.skeletonRow(cols),
+    fetch: (offset, limit) => Http.get('/api/maintenance-requests/page', { status: state.status, category: state.category, q: state.q, from: state.from, to: state.to, mine: state.mine, sort: state.sort, offset, limit }),
+    onSummary: sum => { $('#sTabs').innerHTML = UI.statusTabs('request', state.status, sum.byStatus, sum.all); },
+    onLoad: () => { if (focusId) { const id = focusId; focusId = null; openDetail(paged.find(id) || { id, requestCode: '' }); } }
+  });
+  const load = () => paged.reload(true);
 
   const staffOptions = (selected, onlySelected = false) => state.staff.filter(s => !onlySelected || s.id === selected).map(s => `<option value="${s.id}" ${s.id === selected ? 'selected' : ''}>${UI.esc(s.fullName)}${s.role === 'ADMIN' ? ' (QTV)' : ''}</option>`).join('');
 
@@ -107,9 +100,9 @@
   });
 
   const openAccept = r => simple(r, {
-    title: 'Tiếp nhận', submitText: 'Tiếp nhận', submitClass: 'btn-success', url: 'accept', done: 'Đã tiếp nhận và phân công',
+    title: isAdmin ? 'Giao việc' : 'Tự nhận xử lý', submitText: isAdmin ? 'Giao việc' : 'Tiếp nhận', submitClass: 'btn-success', url: 'accept', done: isAdmin ? 'Đã giao việc cho nhân viên' : 'Đã tiếp nhận',
     body: UI.field('Mức độ ưu tiên', `<select name="priority" class="form-select">${UI.options('priority', 'MEDIUM')}</select>`, 6)
-      + UI.field('Nhân viên phụ trách', (isAdmin ? `<select name="assignedTo" class="form-select">${staffOptions(user.id)}</select>` : `<select name="assignedTo" class="form-select" disabled>${staffOptions(user.id, true)}</select><div class="form-text">Nhân viên tự nhận xử lý; phân công cho người khác do quản trị viên thực hiện</div>`), 6)
+      + UI.field('Nhân viên phụ trách', (isAdmin ? `<select name="assignedTo" class="form-select" required>${staffOptions(null)}</select><div class="form-text">Chỉ giao cho nhân viên phụ trách tòa của phòng này</div>` : `<select name="assignedTo" class="form-select" disabled>${staffOptions(user.id, true)}</select><div class="form-text">Nhân viên tự nhận xử lý; phân công cho người khác do quản trị viên thực hiện</div>`), 6)
       + UI.field('Ghi chú', '<input name="note" class="form-control" maxlength="2000">'),
     map: d => ({ priority: d.priority, assignedTo: isAdmin ? Number(d.assignedTo) : null, note: d.note || null })
   });
@@ -170,15 +163,15 @@
   const handlers = { view: openDetail, accept: openAccept, reject: openReject, progress: openProgress, resolve: openResolve, reassign: openReassign, cancel: openCancel };
   $('#tbody').addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
-    if (b) handlers[b.dataset.act](state.rows.find(r => r.id == b.dataset.id));
+    if (b) handlers[b.dataset.act](paged.find(b.dataset.id));
   });
-  if ($('#fQ')) $('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); load(); });
-  $('#fStatus').onchange = e => { state.status = e.target.value; load(); };
-  $('#fCat').onchange = e => { state.category = e.target.value; load(); };
-  $('#fFrom').onchange = e => { state.from = e.target.value; load(); };
-  $('#fTo').onchange = e => { state.to = e.target.value; load(); };
-  $('#fSort').onchange = e => { state.sort = e.target.value; render(); };
-  if ($('#fMine')) $('#fMine').onchange = e => { state.mine = e.target.checked; load(); };
+  if ($('#fQ')) $('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); paged.reload(); }, 350);
+  $('#sTabs').onclick = e => { const b = e.target.closest('[data-st]'); if (b) { state.status = b.dataset.st; paged.reload(); } };
+  $('#fCat').onchange = e => { state.category = e.target.value; paged.reload(); };
+  $('#fFrom').onchange = e => { state.from = e.target.value; paged.reload(); };
+  $('#fTo').onchange = e => { state.to = e.target.value; paged.reload(); };
+  $('#fSort').onchange = e => { state.sort = e.target.value; paged.reload(); };
+  if ($('#fMine')) $('#fMine').onchange = e => { state.mine = e.target.checked; paged.reload(); };
   if ($('#btnAdd')) $('#btnAdd').onclick = openCreate;
 
   (async () => {

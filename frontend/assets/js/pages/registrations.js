@@ -1,7 +1,8 @@
 (() => {
   const user = Layout.mount('registrations', 'Đăng ký & phân phòng');
   if (!user) return;
-  const isStaff = can('registrations.review');
+  const isStaff = user.role !== 'student';          // xem danh sách của mọi sinh viên
+  const canReview = can('registrations.review');    // nhân viên: duyệt, xếp / chuyển / trả phòng
   const root = document.getElementById('content');
   const state = { tab: DeepLink.take('tab') === 'assignments' ? 'assignments' : 'registrations', q: '', regStatus: '', asgStatus: '', regs: [], assignments: [] };
   let focusId = DeepLink.take('id');
@@ -27,27 +28,34 @@
       </div>
       <div class="table-responsive"><table class="table table-x">
         <thead><tr><th>Sinh viên</th><th>Phòng mong muốn</th><th>Phòng được phân</th><th>Ngày gửi</th><th>Trạng thái</th><th>Người duyệt / Lý do</th><th class="text-end">Thao tác</th></tr></thead>
-        <tbody id="tbody">${UI.loading(7)}</tbody></table></div>`;
+        <tbody id="tbody">${UI.loading(7)}</tbody></table></div>
+      ${isStaff ? '<div class="small text-muted mt-2"><i class="bi bi-star-fill text-warning me-1"></i>Đơn chờ duyệt được xếp theo diện ưu tiên (1 là cao nhất), cùng diện thì đơn gửi trước xét trước.</div>' : ''}`;
 
     const tbody = panel.querySelector('#tbody');
     if (isStaff) panel.querySelector('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); loadRegs(); });
     panel.querySelector('#fRegStatus').onchange = e => { state.regStatus = e.target.value; loadRegs(); };
     const btnReg = panel.querySelector('#btnRegister');
-    if (btnReg) btnReg.onclick = openRegister;
+    if (btnReg) {
+      btnReg.onclick = openRegister;
+      // Đang ở KTX thì không đăng ký mới (backend cũng chặn): thay nút bằng thông tin phòng hiện tại
+      Http.get('/api/lookups/my-residence').then(r => {
+        if (r && r.roomCode) btnReg.outerHTML = `<span class="small text-muted"><i class="bi bi-house-check me-1 text-success"></i>Bạn đang ở phòng <b>${UI.esc(r.roomCode)}</b>; muốn đổi phòng hãy liên hệ nhân viên phụ trách tòa.</span>`;
+      }).catch(() => { });
+    }
 
     const loadRegs = async () => {
       tbody.innerHTML = UI.loading(7);
       try {
         state.regs = await Http.get('/api/registrations', { q: state.q, status: state.regStatus });
         tbody.innerHTML = state.regs.map(r => `<tr data-row-id="${r.id}">
-          <td><div class="fw-semibold">${UI.esc(r.studentName)}</div><div class="small text-muted">${UI.esc(r.studentCode)}${r.className ? ' · ' + UI.esc(r.className) : ''}</div></td>
+          <td><div class="fw-semibold">${UI.esc(r.studentName)} ${priorityBadge(r.priorityGroup, r.priorityLabel)}</div><div class="small text-muted">${UI.esc(r.studentCode)}${r.className ? ' · ' + UI.esc(r.className) : ''}</div></td>
           <td>${UI.esc(r.preferredRoomCode || 'Không chọn')}</td>
           <td>${r.assignedRoomCode ? `<span class="badge-s b-blue">${UI.esc(r.assignedRoomCode)}</span>` : '—'}</td>
           <td class="text-nowrap small">${UI.datetime(r.registeredAt)}</td>
           <td>${UI.badge('registration', r.status)}</td>
           <td class="small">${r.reviewedByName ? UI.esc(r.reviewedByName) : '—'}${r.rejectionReason ? `<div class="text-danger">${UI.esc(r.rejectionReason)}</div>` : ''}</td>
           <td class="text-end text-nowrap">
-            ${isStaff && r.status === 'PENDING' ? `<button class="btn btn-sm btn-success me-1" data-act="approve" data-id="${r.id}">Duyệt</button>
+            ${canReview && r.status === 'PENDING' ? `<button class="btn btn-sm btn-success me-1" data-act="approve" data-id="${r.id}">Duyệt</button>
               <button class="btn btn-sm btn-outline-danger" data-act="reject" data-id="${r.id}">Từ chối</button>` : ''}
             ${!isStaff && r.status === 'PENDING' ? `<button class="btn btn-sm btn-outline-danger" data-act="cancel" data-id="${r.id}">Hủy đơn</button>` : ''}
           </td></tr>`).join('') || UI.empty(7);
@@ -74,7 +82,7 @@
             <input id="fQ" class="form-control" placeholder="Mã SV, họ tên, mã phòng..." value="${UI.esc(state.q)}"></div>` : ''}
           <select id="fAsgStatus" class="form-select" style="width:auto">${UI.options('assignment', state.asgStatus, 'Tất cả trạng thái')}</select>
         </div>
-        ${isStaff ? '<button class="btn btn-primary" id="btnAssign"><i class="bi bi-plus-lg me-1"></i>Phân phòng trực tiếp</button>' : ''}
+        ${canReview ? '<button class="btn btn-primary" id="btnAssign"><i class="bi bi-plus-lg me-1"></i>Phân phòng trực tiếp</button>' : ''}
       </div>
       <div class="table-responsive"><table class="table table-x">
         <thead><tr><th>Sinh viên</th><th>Phòng</th><th>Ngày bắt đầu</th><th>Ngày kết thúc</th><th>Trạng thái</th><th>Lý do / Người thực hiện</th><th class="text-end">Thao tác</th></tr></thead>
@@ -98,7 +106,7 @@
           <td>${UI.badge('assignment', a.status)}</td>
           <td class="small">${UI.esc(a.reason || '—')}${a.assignedByName ? `<div class="text-muted">Bởi ${UI.esc(a.assignedByName)}</div>` : ''}</td>
           <td class="text-end text-nowrap">
-            ${isStaff && a.status === 'ACTIVE' ? `<button class="btn btn-sm btn-outline-primary me-1" data-act="transfer" data-id="${a.id}">Chuyển phòng</button>
+            ${canReview && a.status === 'ACTIVE' ? `<button class="btn btn-sm btn-outline-primary me-1" data-act="transfer" data-id="${a.id}">Chuyển phòng</button>
               <button class="btn btn-sm btn-outline-danger" data-act="checkout" data-id="${a.id}">Trả phòng</button>` : ''}
           </td></tr>`).join('') || UI.empty(7);
       } catch (e) { tbody.innerHTML = UI.errorRow(7, e.message); }

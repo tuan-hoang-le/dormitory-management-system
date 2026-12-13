@@ -29,13 +29,13 @@ public class ContractRequestController {
     }
 
     @PostMapping("/api/contract-requests/{id}/approve")
-    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    @PreAuthorize("hasRole('STAFF')")
     public RequestResponse approve(@PathVariable Long id, @Valid @RequestBody(required = false) HandleRequest body) {
         return service.approve(id, body);
     }
 
     @PostMapping("/api/contract-requests/{id}/reject")
-    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    @PreAuthorize("hasRole('STAFF')")
     public RequestResponse reject(@PathVariable Long id, @Valid @RequestBody HandleRequest body) {
         return service.reject(id, body);
     }

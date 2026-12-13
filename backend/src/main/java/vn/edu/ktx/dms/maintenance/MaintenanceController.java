@@ -30,6 +30,29 @@ public class MaintenanceController {
         return maintenanceService.list(status, category, q, from, to, mine);
     }
 
+    /** Đoạn danh sách yêu cầu sửa chữa cho bảng tải dần (giữ thứ tự sắp xếp phía máy chủ). */
+    @GetMapping("/page")
+    public vn.edu.ktx.dms.common.PageResult<RequestResponse> page(@RequestParam(required = false) RequestStatus status,
+                                      @RequestParam(required = false) RequestCategory category,
+                                      @RequestParam(required = false) String q,
+                                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                      @RequestParam(defaultValue = "false") boolean mine,
+                                      @RequestParam(defaultValue = "newest") String sort,
+                                      @RequestParam(defaultValue = "0") int offset,
+                                      @RequestParam(defaultValue = "40") int limit) {
+        var all = new java.util.ArrayList<>(maintenanceService.list(null, category, q, from, to, mine));
+        java.util.Comparator<RequestResponse> byDate = java.util.Comparator.comparing(RequestResponse::createdAt,
+                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()));
+        switch (sort) {
+            case "oldest" -> all.sort(byDate);
+            case "priority" -> all.sort(java.util.Comparator.comparing((RequestResponse r) -> r.priority() == null ? 9 : switch (r.priority().name()) {
+                case "URGENT" -> 0; case "HIGH" -> 1; case "MEDIUM" -> 2; default -> 3; }).thenComparing(byDate.reversed()));
+            default -> all.sort(byDate.reversed());
+        }
+        return vn.edu.ktx.dms.common.PageResult.byStatus(all, r -> r.status().name(), status == null ? null : status.name(), offset, limit, null);
+    }
+
     @GetMapping("/{id}")
     public RequestDetail detail(@PathVariable Long id) {
         return maintenanceService.detail(id);

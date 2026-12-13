@@ -9,21 +9,33 @@ const Auth = {
   require() { const u = this.user(); if (!u) { location.href = 'login.html'; } return u; }
 };
 
+/**
+ * Menu theo các chức năng trong báo cáo phân tích thiết kế. group: chung | ops (nghiệp vụ) | admin (quản trị).
+ * Quản trị viên xem nhóm nghiệp vụ ở chế độ giám sát (backend chặn thao tác ghi, xem AdminSupervisionGuard).
+ */
 const MENU = [
-  { id: 'dashboard', label: 'Tổng quan', icon: 'bi-grid-1x2-fill', href: 'dashboard.html', perm: 'dashboard.view' },
-  { id: 'students', label: 'Sinh viên', icon: 'bi-people-fill', href: 'students.html', perm: 'students.view' },
-  { id: 'rooms', label: 'Phòng ở', studentLabel: 'Phòng của tôi', icon: 'bi-door-open-fill', href: 'rooms.html', perm: 'rooms.view' },
-  { id: 'registrations', label: 'Đăng ký & phân phòng', studentLabel: 'Đăng ký ở', icon: 'bi-clipboard-check-fill', href: 'registrations.html', perm: ['registrations.submit', 'registrations.review'] },
-  { id: 'contracts', label: 'Hợp đồng', studentLabel: 'Hợp đồng của tôi', icon: 'bi-file-earmark-text-fill', href: 'contracts.html', perm: ['contracts.viewOwn', 'contracts.viewAll'] },
-  { id: 'payments', label: 'Thu phí', studentLabel: 'Hóa đơn & thanh toán', icon: 'bi-cash-coin', href: 'payments.html', perm: ['invoices.viewOwn', 'billing.operate'] },
-  { id: 'requests', label: 'Sự cố & yêu cầu', studentLabel: 'Báo sự cố', icon: 'bi-tools', href: 'requests.html', perm: ['requests.submit', 'requests.handle'] },
-  { id: 'reports', label: 'Thống kê & báo cáo', icon: 'bi-bar-chart-fill', href: 'reports.html', perm: 'reports.operational' },
-  { id: 'approvals', label: 'Đề xuất & phê duyệt', icon: 'bi-check2-square', href: 'approvals.html', perm: ['approvals.submit', 'approvals.review'] },
-  { id: 'staff', label: 'Quản lý nhân viên', icon: 'bi-person-workspace', href: 'staff.html', perm: 'staff.manage' },
-  { id: 'accounts', label: 'Tài khoản & phân quyền', icon: 'bi-shield-lock-fill', href: 'accounts.html', perm: 'accounts.manage' }
+  { id: 'dashboard', group: 'chung', label: 'Tổng quan', icon: 'bi-grid-1x2-fill', href: 'dashboard.html', perm: 'dashboard.view' },
+  { id: 'profile', group: 'chung', label: 'Thông tin cá nhân', icon: 'bi-person-vcard', href: 'profile.html', perm: 'profile.self' },
+  { id: 'students', group: 'ops', label: 'Quản lý sinh viên', icon: 'bi-people-fill', href: 'students.html', perm: 'students.view' },
+  { id: 'rooms', group: 'ops', label: 'Quản lý phòng', studentLabel: 'Phòng của tôi', icon: 'bi-door-open-fill', href: 'rooms.html', perm: 'rooms.view' },
+  { id: 'registrations', group: 'ops', label: 'Đăng ký & xếp phòng', studentLabel: 'Đăng ký ở', icon: 'bi-clipboard-check-fill', href: 'registrations.html', perm: ['registrations.submit', 'registrations.view'] },
+  { id: 'contracts', group: 'ops', label: 'Quản lý hợp đồng', studentLabel: 'Hợp đồng của tôi', icon: 'bi-file-earmark-text-fill', href: 'contracts.html', perm: ['contracts.viewOwn', 'contracts.viewAll'] },
+  { id: 'payments', group: 'ops', label: 'Quản lý thanh toán', studentLabel: 'Hóa đơn & thanh toán', icon: 'bi-cash-coin', href: 'payments.html', perm: ['invoices.viewOwn', 'billing.view'] },
+  { id: 'equipment', group: 'ops', label: 'Quản lý thiết bị', studentLabel: 'Thiết bị phòng tôi', icon: 'bi-lamp-fill', href: 'equipment.html', perm: ['equipment.viewOwn', 'equipment.view'] },
+  { id: 'violations', group: 'ops', label: 'Quản lý vi phạm', studentLabel: 'Tra cứu vi phạm', icon: 'bi-exclamation-octagon-fill', href: 'violations.html', perm: ['violations.viewOwn', 'violations.view'] },
+  { id: 'requests', group: 'ops', label: 'Sự cố & sửa chữa', studentLabel: 'Báo sự cố', icon: 'bi-tools', href: 'requests.html', perm: ['requests.submit', 'requests.view'] },
+  { id: 'reports', group: 'ops', label: 'Báo cáo thống kê', icon: 'bi-bar-chart-fill', href: 'reports.html', perm: 'reports.operational' },
+  { id: 'approvals', group: 'admin', label: 'Đề xuất & phê duyệt', icon: 'bi-check2-square', href: 'approvals.html', perm: ['approvals.submit', 'approvals.review'] },
+  { id: 'staff', group: 'admin', label: 'Quản lý nhân viên', icon: 'bi-person-workspace', href: 'staff.html', perm: 'staff.manage' },
+  { id: 'accounts', group: 'admin', label: 'Tài khoản & phân quyền', icon: 'bi-shield-lock-fill', href: 'accounts.html', perm: 'accounts.manage' }
   // Tạm ẩn chức năng "Quyền của tôi" (không dùng nữa):
   // { id: 'permissions', label: 'Quyền của tôi', icon: 'bi-person-badge', href: 'permissions.html', perm: 'dashboard.view' }
 ];
+const MENU_GROUPS = {
+  chung: () => 'Chung',
+  ops: role => role === 'admin' ? 'Giám sát nghiệp vụ' : role === 'staff' ? 'Nghiệp vụ' : 'Ký túc xá',
+  admin: role => role === 'admin' ? 'Quản trị' : 'Đề xuất'
+};
 const ROLE_NAME = { admin: 'Quản trị viên', staff: 'Nhân viên', student: 'Sinh viên' };
 
 const Layout = {
@@ -36,25 +48,31 @@ const Layout = {
     if (menuItem && !allowed(menuItem)) { location.href = 'dashboard.html'; return null; }
     // Sinh viên không "quản lý" gì cả: dùng tên riêng cho menu và tiêu đề trang.
     const labelOf = m => (user.role === 'student' && m.studentLabel) || m.label;
-    if (user.role === 'student' && menuItem && menuItem.studentLabel) {
-      title = menuItem.studentLabel;
-      document.title = `${title} | Quản lý Ký túc xá`;
-    }
-    const items = MENU.filter(allowed)
-      .map(m => `<a class="nav-item ${m.id === pageId ? 'active' : ''}" href="${m.href}"><i class="bi ${m.icon}"></i>${labelOf(m)}</a>`).join('');
+    // Tiêu đề trang thống nhất với tên trong menu (sinh viên dùng tên "của tôi").
+    if (menuItem) title = labelOf(menuItem);
+    document.title = `${title} | Quản lý Ký túc xá`;
+    let lastGroup = null;
+    const items = MENU.filter(allowed).map(m => {
+      const head = m.group !== lastGroup ? `<div class="menu-label">${MENU_GROUPS[m.group](user.role)}</div>` : '';
+      lastGroup = m.group;
+      return head + `<a class="nav-item ${m.id === pageId ? 'active' : ''}" href="${m.href}"><i class="bi ${m.icon}"></i>${labelOf(m)}</a>`;
+    }).join('');
+    // Quản trị viên mở trang nghiệp vụ: chỉ xem, thao tác do nhân viên thực hiện.
+    const supervising = user.role === 'admin' && menuItem && menuItem.group === 'ops' && menuItem.id !== 'reports';
     const scopeText = user.role === 'staff'
       ? (user.buildings && user.buildings.length ? `Tòa ${user.buildings.join(', ')}` : 'Tất cả các tòa')
       : '';
     document.getElementById('app').innerHTML = `
       <aside class="sidebar" id="sidebar">
         <div class="brand"><i class="bi bi-building"></i> Ký Túc Xá</div>
-        <div class="menu-label">Menu</div>${items}
+${items}
       </aside>
       <div class="main">
         <header class="topbar">
           <div class="d-flex align-items-center gap-3">
             <button class="btn btn-light d-lg-none" id="toggleSide"><i class="bi bi-list"></i></button>
             <h1 id="pageTitle">${UI.esc(title)}</h1>
+            ${supervising ? '<span class="badge rounded-pill text-bg-light border" title="Quản trị viên chỉ xem; nhân viên thực hiện thao tác, quản trị viên duyệt đề xuất và giao việc"><i class="bi bi-eye me-1"></i>Chế độ giám sát</span>' : ''}
           </div>
           <div class="d-flex align-items-center gap-3">
           <div class="dropdown" id="notif">

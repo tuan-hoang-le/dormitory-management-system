@@ -31,6 +31,7 @@ public class RoomService {
     private final RoomOccupancyService occupancyService;
     private final CurrentUser currentUser;
     private final StaffScope staffScope;
+    private final vn.edu.ktx.dms.config.RoomTypePriceService priceService;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -53,6 +54,28 @@ public class RoomService {
                 .map(r -> toResponse(r, occupancy.getOrDefault(r.getId(), 0L)))
                 .filter(res -> minFree == null || minFree <= 0 || res.freeSlots() >= minFree)
                 .toList();
+    }
+
+    /**
+     * Một đoạn danh sách phòng cho bảng tải dần, kèm tóm tắt sức chứa theo tòa (trong phạm vi được xem).
+     * Vài trăm phòng: lọc trong bộ nhớ như list() để giữ nguyên quy tắc phạm vi tòa / sinh viên.
+     */
+    @Transactional(readOnly = true)
+    public vn.edu.ktx.dms.common.PageResult<RoomResponse> page(String keyword, String building, String roomType, Integer floor,
+                                                              RoomStatus status, boolean availableOnly, int offset, int limit) {
+        List<RoomResponse> visible = list(null, null, null, null, null);
+        String b = building == null ? "" : building.trim().toUpperCase(Locale.ROOT);
+        List<RoomResponse> rows = (availableOnly ? listAvailable(keyword, roomType, floor, null) : list(keyword, roomType, floor, status, null))
+                .stream().filter(r -> b.isEmpty() || b.equalsIgnoreCase(r.building())).toList();
+        Map<String, Map<String, Long>> byBuilding = new java.util.TreeMap<>();
+        for (RoomResponse r : visible) {
+            Map<String, Long> m = byBuilding.computeIfAbsent(r.building() == null ? "?" : r.building(), k -> new java.util.LinkedHashMap<>());
+            m.merge("rooms", 1L, Long::sum);
+            m.merge("capacity", (long) r.capacity(), Long::sum);
+            m.merge("occupied", r.occupied(), Long::sum);
+            m.merge("free", r.freeSlots(), Long::sum);
+        }
+        return vn.edu.ktx.dms.common.PageResult.slice(rows, offset, limit, Map.of("byBuilding", byBuilding));
     }
 
     @Transactional(readOnly = true)
@@ -224,7 +247,7 @@ public class RoomService {
         long free = r.acceptsResidents() ? Math.max(0, r.getCapacity() - occupied) : 0;
         return new RoomResponse(r.getId(), r.getRoomCode(), r.getRoomName(), r.getBuilding(), r.getRoomType(),
                 r.getFloorNumber(), r.getCapacity(), occupied, free, r.getStatus(), r.getDescription(),
-                r.getCreatedAt(), r.getUpdatedAt());
+                r.getCreatedAt(), r.getUpdatedAt(), priceService.priceOf(r.getRoomType()));
     }
 
     private boolean contains(String value, String q) {
