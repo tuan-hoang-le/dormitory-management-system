@@ -14,10 +14,10 @@
         <div class="d-flex flex-wrap gap-2 align-items-center">
           <div class="input-group" style="max-width:280px">
             <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-            <input id="fQ" class="form-control" placeholder="Mã SV, họ tên, SĐT, lớp...">
+            <input id="fQ" class="form-control" aria-label="Tìm kiếm sinh viên" placeholder="Mã SV, họ tên, SĐT, lớp...">
           </div>
-          <select id="fStatus" class="form-select" style="width:auto">${UI.options('studentStatus', '', 'Tất cả trạng thái')}</select>
-          <select id="fRoom" class="form-select" style="width:auto"><option value="">Tất cả phòng</option></select>
+          <select id="fStatus" class="form-select" aria-label="Lọc trạng thái hồ sơ" style="width:auto">${UI.options('studentStatus', '', 'Tất cả trạng thái')}</select>
+          <select id="fRoom" class="form-select" aria-label="Lọc theo phòng" style="width:auto"><option value="">Tất cả phòng</option></select>
           <div class="form-check ms-1">
             <input class="form-check-input" type="checkbox" id="fResiding">
             <label class="form-check-label" for="fResiding">Đang ở KTX</label>
@@ -74,7 +74,7 @@
     ${UI.field('Địa chỉ thường trú', `<input name="address" class="form-control" maxlength="255" value="${UI.esc(s.address || '')}">`, isCreate ? 12 : 8)}
     ${isCreate
       ? `<div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="createAccount" id="chkAcc" checked>
-           <label class="form-check-label" for="chkAcc">Tự động tạo tài khoản đăng nhập cho sinh viên (username = mã SV viết thường, mật khẩu mặc định 123456)</label></div></div>`
+           <label class="form-check-label" for="chkAcc">Tự động tạo tài khoản đăng nhập cho sinh viên (username = mã SV viết thường, mật khẩu mặc định Ktx12345)</label></div></div>`
       : UI.field('Trạng thái hồ sơ', `<select name="status" class="form-select">${UI.options('studentStatus', s.status)}</select>`, 4)}
   </div>`;
 

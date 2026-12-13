@@ -1,6 +1,7 @@
 package vn.edu.ktx.dms.auth;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ public class AccountService {
     private final PasswordEncoder passwordEncoder;
     private final CurrentUser currentUser;
     private final vn.edu.ktx.dms.notification.NotificationService notifications;
+    private final JdbcTemplate jdbc;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -175,6 +177,10 @@ public class AccountService {
     private Student linkStudent(Account account, Long studentId) {
         Student student = studentRepository.findByIdForUpdate(studentId)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy sinh viên"));
+        if (student.getStatus() != StudentStatus.ACTIVE) {
+            throw BusinessException.badRequest("Hồ sơ sinh viên " + student.getStudentCode()
+                    + " đã ngừng hoạt động, không thể liên kết tài khoản");
+        }
         if (student.getAccount() != null && !student.getAccount().getId().equals(account.getId())) {
             throw BusinessException.conflict("Sinh viên " + student.getStudentCode() + " đã được liên kết với tài khoản khác");
         }
@@ -182,7 +188,7 @@ public class AccountService {
         return student;
     }
 
-    private boolean hasReferences(Long accountId) {
+    public boolean hasReferences(Long accountId) {
         return studentRepository.existsByAccountId(accountId)
                 || registrationRepository.existsByReviewedById(accountId)
                 || assignmentRepository.existsByAssignedById(accountId)
@@ -192,7 +198,15 @@ public class AccountService {
                 || invoiceRepository.existsByCreatedById(accountId)
                 || paymentRepository.existsByRecordedById(accountId)
                 || maintenanceRepository.existsByAssignedToId(accountId)
-                || maintenanceHistoryRepository.existsByUpdatedById(accountId);
+                || maintenanceHistoryRepository.existsByUpdatedById(accountId)
+                || existsSql("SELECT COUNT(*) FROM staff_buildings WHERE account_id = ?", accountId)
+                || existsSql("SELECT COUNT(*) FROM approval_requests WHERE requested_by = ? OR reviewed_by = ?", accountId, accountId)
+                || existsSql("SELECT COUNT(*) FROM contract_requests WHERE requested_by = ? OR handled_by = ?", accountId, accountId);
+    }
+
+    private boolean existsSql(String sql, Object... args) {
+        Integer count = jdbc.queryForObject(sql, Integer.class, args);
+        return count != null && count > 0;
     }
 
     private Account load(Long id) {

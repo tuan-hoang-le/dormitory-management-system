@@ -77,6 +77,7 @@ const Layout = {
             </a>
             <ul class="dropdown-menu dropdown-menu-end">
               <!-- Tạm ẩn "Quyền của tôi": <li><a class="dropdown-item" href="permissions.html"><i class="bi bi-person-badge me-2"></i>Quyền của tôi</a></li> -->
+              ${can('profile.self', user.role) ? '<li><a class="dropdown-item" href="#" id="btnProfile"><i class="bi bi-person-vcard me-2"></i>Thông tin cá nhân</a></li>' : ''}
               <li><a class="dropdown-item" href="#" id="btnChangePw"><i class="bi bi-key me-2"></i>Đổi mật khẩu</a></li>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item text-danger" href="#" id="btnLogout"><i class="bi bi-box-arrow-right me-2"></i>Đăng xuất</a></li>
@@ -89,8 +90,39 @@ const Layout = {
     document.getElementById('toggleSide').onclick = () => document.getElementById('sidebar').classList.toggle('open');
     document.getElementById('btnLogout').onclick = e => { e.preventDefault(); Auth.logout(); };
     document.getElementById('btnChangePw').onclick = e => { e.preventDefault(); Layout.changePassword(); };
+    const btnProfile = document.getElementById('btnProfile');
+    if (btnProfile) btnProfile.onclick = e => { e.preventDefault(); Layout.openProfile(); };
     Notifications.init();
     return user;
+  },
+
+  async openProfile() {
+    let s;
+    try { s = await Http.get('/api/students/me'); }
+    catch (e) { UI.toast(e.message, 'error'); return; }
+    UI.modal({
+      title: `Thông tin cá nhân — ${s.studentCode}`, submitText: 'Lưu thay đổi', size: 'modal-lg',
+      body: `<div class="row g-3">
+        <div class="col-md-4"><div class="small text-muted">Mã sinh viên</div><div class="fw-semibold">${UI.esc(s.studentCode)}</div></div>
+        <div class="col-md-5"><div class="small text-muted">Họ và tên</div><div class="fw-semibold">${UI.esc(s.fullName)}</div></div>
+        <div class="col-md-3"><div class="small text-muted">Giới tính</div>${UI.esc(s.gender || '—')}</div>
+        <div class="col-md-4"><div class="small text-muted">Ngày sinh</div>${UI.date(s.dateOfBirth)}</div>
+        <div class="col-md-4"><div class="small text-muted">Lớp / Khoa</div>${UI.esc(s.className || '—')}${s.faculty ? ' · ' + UI.esc(s.faculty) : ''}</div>
+        <div class="col-md-4"><div class="small text-muted">Phòng đang ở</div>${s.roomCode ? `<span class="badge-s b-blue">${UI.esc(s.roomCode)}</span>` : '<span class="text-muted">Chưa phân phòng</span>'}</div>
+        <div class="col-12"><hr class="my-1"><div class="small text-muted">Bạn có thể tự cập nhật thông tin liên hệ bên dưới.</div></div>
+        ${UI.field('Số điện thoại', `<input name="phoneNumber" class="form-control" maxlength="20" pattern="^(0|\\+84)\\d{8,10}$" value="${UI.esc(s.phoneNumber || '')}" placeholder="09xxxxxxxx">`, 6)}
+        ${UI.field('Email', `<input name="email" type="email" class="form-control" maxlength="100" value="${UI.esc(s.email || '')}">`, 6)}
+        ${UI.field('Địa chỉ thường trú', `<input name="address" class="form-control" maxlength="255" value="${UI.esc(s.address || '')}">`, 12)}
+      </div>`,
+      onSubmit: async d => {
+        await Http.put('/api/students/me', {
+          phoneNumber: d.phoneNumber.trim() || null,
+          email: d.email.trim() || null,
+          address: d.address.trim() || null
+        });
+        UI.toast('Đã cập nhật thông tin cá nhân');
+      }
+    });
   },
 
   changePassword() {
@@ -98,11 +130,12 @@ const Layout = {
       title: 'Đổi mật khẩu', submitText: 'Đổi mật khẩu',
       body: `<div class="row g-3">
         ${UI.field('Mật khẩu hiện tại', '<input name="currentPassword" type="password" class="form-control" required autocomplete="current-password">')}
-        ${UI.field('Mật khẩu mới', '<input name="newPassword" type="password" class="form-control" required minlength="6" autocomplete="new-password">', 6)}
+        ${UI.field('Mật khẩu mới', '<input name="newPassword" type="password" class="form-control" required minlength="8" autocomplete="new-password">', 6, 'Tối thiểu 8 ký tự, có cả chữ và số')}
         ${UI.field('Nhập lại mật khẩu mới', '<input name="confirm" type="password" class="form-control" required autocomplete="new-password">', 6)}
       </div>`,
       onSubmit: async d => {
         if (d.newPassword !== d.confirm) throw new Error('Mật khẩu nhập lại không khớp');
+        if (!/[A-Za-z]/.test(d.newPassword) || !/\d/.test(d.newPassword)) throw new Error('Mật khẩu mới phải có cả chữ và số');
         await Http.post('/api/auth/change-password', { currentPassword: d.currentPassword, newPassword: d.newPassword });
         UI.toast('Đã đổi mật khẩu');
       }

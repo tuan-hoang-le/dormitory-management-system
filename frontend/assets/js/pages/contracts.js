@@ -20,9 +20,9 @@
         <div class="d-flex flex-wrap gap-2">
           <div class="input-group" style="max-width:300px">
             <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-            <input id="fQ" class="form-control" placeholder="Mã HĐ, mã SV, họ tên...">
+            <input id="fQ" class="form-control" aria-label="Tìm kiếm hợp đồng" placeholder="Mã HĐ, mã SV, họ tên...">
           </div>
-          <select id="fStatus" class="form-select" style="width:auto">${UI.options('contract', '', 'Tất cả trạng thái')}</select>
+          <select id="fStatus" class="form-select" aria-label="Lọc trạng thái hợp đồng" style="width:auto">${UI.options('contract', '', 'Tất cả trạng thái')}</select>
           <div class="form-check align-self-center ms-1">
             <input class="form-check-input" type="checkbox" id="fExp"><label class="form-check-label" for="fExp">Sắp hết hạn (≤ 30 ngày)</label>
           </div>
@@ -45,6 +45,7 @@
   const nextDay = d => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 
   const remaining = c => {
+    if (c.status === 'DRAFT') return '<span class="text-muted">Chưa hiệu lực</span>';
     if (c.daysRemaining === null || c.daysRemaining === undefined) return '<span class="text-muted">—</span>';
     if (c.daysRemaining < 0) return '<span class="text-muted">Quá hạn</span>';
     return `<span class="${c.expiringSoon ? 'text-danger fw-semibold' : ''}">${c.daysRemaining} ngày${c.expiringSoon ? ' <i class="bi bi-exclamation-triangle-fill"></i>' : ''}</span>`;
@@ -323,9 +324,12 @@
         <h6 class="fw-bold">Lịch sử hợp đồng</h6>
         <div class="table-responsive"><table class="table table-x table-sm">
           <thead><tr><th>Thời điểm</th><th>Thao tác</th><th>Trước</th><th>Sau</th><th>Ghi chú</th><th>Người thực hiện</th></tr></thead>
-          <tbody>${d.history.map(h => `<tr><td class="text-nowrap">${UI.datetime(h.createdAt)}</td><td>${UI.badge('action', h.action)}</td>
-            <td class="small">${UI.esc(h.oldValue || '')}</td><td class="small">${UI.esc(h.newValue || '')}</td><td class="small">${UI.esc(h.note || '')}</td>
-            <td class="small">${UI.esc(h.changedBy)}</td></tr>`).join('') || UI.empty(6, 'Chưa có lịch sử')}</tbody></table></div>`);
+          <tbody>${d.history.map(h => {
+            const fmtVal = v => !v ? '' : (LABELS.contract[v] ? LABELS.contract[v][0] : v);
+            return `<tr><td class="text-nowrap">${UI.datetime(h.createdAt)}</td><td>${UI.badge('action', h.action)}</td>
+            <td class="small">${UI.esc(fmtVal(h.oldValue))}</td><td class="small">${UI.esc(fmtVal(h.newValue))}</td><td class="small">${UI.esc(h.note || '')}</td>
+            <td class="small">${UI.esc(h.changedBy)}</td></tr>`;
+          }).join('') || UI.empty(6, 'Chưa có lịch sử')}</tbody></table></div>`);
     } catch (e) {
       m.error(e.message);
     }

@@ -25,6 +25,7 @@ public class RoomAssignmentService {
 
     private final RoomAssignmentRepository assignmentRepository;
     private final RoomRegistrationRepository registrationRepository;
+    private final ContractRepository contractRepository;
     private final StudentRepository studentRepository;
     private final RoomRepository roomRepository;
     private final RoomOccupancyService occupancyService;
@@ -41,6 +42,8 @@ public class RoomAssignmentService {
                 : assignmentRepository.findAllDetailed();
         String q = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
         java.util.Set<String> scope = staffScope.buildings();
+        java.util.Set<Long> studentsWithActiveContract = new java.util.HashSet<>(
+                contractRepository.findStudentIdsWithStatus(List.of(ContractStatus.ACTIVE)));
         return assignments.stream()
                 .filter(a -> StaffScope.allows(scope, a.getRoom()))
                 .filter(a -> status == null || a.getStatus() == status)
@@ -50,7 +53,7 @@ public class RoomAssignmentService {
                         || a.getStudent().getStudentCode().toLowerCase(Locale.ROOT).contains(q)
                         || a.getStudent().getFullName().toLowerCase(Locale.ROOT).contains(q)
                         || a.getRoom().getRoomCode().toLowerCase(Locale.ROOT).contains(q))
-                .map(this::toResponse)
+                .map(a -> toResponse(a, studentsWithActiveContract.contains(a.getStudent().getId())))
                 .toList();
     }
 
@@ -143,11 +146,17 @@ public class RoomAssignmentService {
         current.setEndDate(transferDate);
         assignmentRepository.saveAndFlush(current);
 
+        Contract linkedContract = current.getContract();
+        if (linkedContract != null
+                && linkedContract.getStatus() != ContractStatus.DRAFT
+                && linkedContract.getStatus() != ContractStatus.ACTIVE) {
+            linkedContract = null;
+        }
         RoomAssignment next = new RoomAssignment();
-        next.setContract(current.getContract());
+        next.setContract(linkedContract);
         next.setStudent(student);
         next.setRoom(newRoom);
-        next.setRegistrationId(current.getRegistrationId());
+        next.setRegistrationId(null);
         next.setAssignedBy(currentUser.accountRef());
         next.setStartDate(transferDate);
         next.setStatus(AssignmentStatus.ACTIVE);
@@ -172,6 +181,12 @@ public class RoomAssignmentService {
 
         Room room = lockRoom(current.getRoom().getId());
         staffScope.require(room);
+        contractRepository.findFirstByStudentIdAndStatus(student.getId(), ContractStatus.ACTIVE)
+                .ifPresent(activeContract -> {
+                    throw BusinessException.badRequest("Sinh viên đang có hợp đồng hiệu lực ("
+                            + activeContract.getContractCode()
+                            + "), vui lòng kết thúc hợp đồng ở mục Hợp đồng để trả phòng");
+                });
         LocalDate endDate = req.endDate() != null ? req.endDate() : LocalDate.now(clock);
         if (endDate.isBefore(current.getStartDate())) {
             throw BusinessException.badRequest("Ngày trả phòng không được trước ngày bắt đầu cư trú (" + current.getStartDate() + ")");
@@ -205,12 +220,19 @@ public class RoomAssignmentService {
     }
 
     private AssignmentResponse toResponse(RoomAssignment a) {
+        boolean hasActive = contractRepository.existsByStudentIdAndStatus(a.getStudent().getId(), ContractStatus.ACTIVE);
+        return toResponse(a, hasActive);
+    }
+
+    private AssignmentResponse toResponse(RoomAssignment a, boolean hasActiveContract) {
         Contract c = a.getContract();
         Account assigner = a.getAssignedBy();
         return new AssignmentResponse(
                 a.getId(),
                 c == null ? null : c.getId(),
                 c == null ? null : c.getContractCode(),
+                c == null ? null : c.getStatus(),
+                hasActiveContract,
                 a.getStudent().getId(),
                 a.getStudent().getStudentCode(),
                 a.getStudent().getFullName(),

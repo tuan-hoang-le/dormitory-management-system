@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -54,7 +55,8 @@ public class AuthController {
     public record ChangePasswordRequest(
             @NotBlank(message = "Vui lòng nhập mật khẩu hiện tại") String currentPassword,
             @NotBlank(message = "Vui lòng nhập mật khẩu mới")
-            @Size(min = 6, max = 100, message = "Mật khẩu mới phải từ 6 đến 100 ký tự") String newPassword) {
+            @Size(min = 8, max = 100, message = "Mật khẩu mới từ 8 đến 100 ký tự")
+            @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "Mật khẩu mới phải có cả chữ và số") String newPassword) {
     }
 
     /** buildings: tòa nhân viên phụ trách; null = không giới hạn (quản trị viên, sinh viên, nhân viên chưa được giao tòa). */
@@ -99,7 +101,8 @@ public class AuthController {
         loginGuard.onSuccess(username, ip);
         HttpSession old = request.getSession(false);
         if (old != null) old.invalidate();
-        request.getSession(true);
+        HttpSession session = request.getSession(true);
+        session.setAttribute(vn.edu.ktx.dms.security.SecurityConfig.SESSION_AUTH_MARKER, Boolean.TRUE);
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);

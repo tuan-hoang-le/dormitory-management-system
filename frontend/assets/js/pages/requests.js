@@ -14,12 +14,12 @@
       <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
         <div class="d-flex flex-wrap gap-2">
           ${isStaff ? `<div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-            <input id="fQ" class="form-control" placeholder="Mã YC, phòng, sinh viên..."></div>` : ''}
-          <select id="fStatus" class="form-select" style="width:auto">${UI.options('request', '', 'Tất cả trạng thái')}</select>
-          <select id="fCat" class="form-select" style="width:auto">${UI.options('category', '', 'Tất cả loại sự cố')}</select>
-          <input id="fFrom" type="date" class="form-control" style="width:auto" title="Gửi từ ngày">
-          <input id="fTo" type="date" class="form-control" style="width:auto" title="Đến ngày">
-          <select id="fSort" class="form-select" style="width:auto"><option value="new">Mới nhất</option><option value="old">Cũ nhất</option><option value="priority">Ưu tiên cao trước</option></select>
+            <input id="fQ" class="form-control" aria-label="Tìm kiếm sự cố" placeholder="Mã YC, phòng, sinh viên..."></div>` : ''}
+          <select id="fStatus" class="form-select" aria-label="Lọc trạng thái sự cố" style="width:auto">${UI.options('request', '', 'Tất cả trạng thái')}</select>
+          <select id="fCat" class="form-select" aria-label="Lọc loại sự cố" style="width:auto">${UI.options('category', '', 'Tất cả loại sự cố')}</select>
+          <input id="fFrom" type="date" class="form-control" aria-label="Gửi từ ngày" style="width:auto" title="Gửi từ ngày">
+          <input id="fTo" type="date" class="form-control" aria-label="Gửi đến ngày" style="width:auto" title="Đến ngày">
+          <select id="fSort" class="form-select" aria-label="Sắp xếp danh sách" style="width:auto"><option value="new">Mới nhất</option><option value="old">Cũ nhất</option><option value="priority">Ưu tiên cao trước</option></select>
           ${isStaff ? '<div class="form-check align-self-center ms-1"><input class="form-check-input" type="checkbox" id="fMine"><label class="form-check-label" for="fMine">Việc của tôi</label></div>' : ''}
         </div>
         ${isStaff ? '' : '<button class="btn btn-primary" id="btnAdd"><i class="bi bi-plus-lg me-1"></i>Gửi yêu cầu</button>'}
@@ -38,7 +38,7 @@
     const b = (act, icon, title, cls = 'text-primary') => `<button class="btn btn-sm btn-light" data-act="${act}" data-id="${r.id}" title="${title}"><i class="bi ${icon} ${cls}"></i></button>`;
     let html = b('view', 'bi-eye', 'Chi tiết & lịch sử');
     if (!isStaff) return html + (r.status === 'PENDING' ? b('cancel', 'bi-x-circle', 'Hủy yêu cầu', 'text-danger') : '');
-    if (r.status === 'PENDING') html += b('accept', 'bi-check2-circle', 'Tiếp nhận & phân công', 'text-success') + b('reject', 'bi-slash-circle', 'Từ chối', 'text-danger');
+    if (r.status === 'PENDING') html += b('accept', 'bi-check2-circle', isAdmin ? 'Tiếp nhận & phân công' : 'Tiếp nhận', 'text-success') + b('reject', 'bi-slash-circle', 'Từ chối', 'text-danger');
     if (canWork(r)) html += b('progress', 'bi-journal-plus', 'Cập nhật tiến độ') + b('resolve', 'bi-patch-check', 'Hoàn tất', 'text-success') + (isAdmin ? b('reassign', 'bi-person-gear', 'Đổi người phụ trách') : '');
     return html;
   };
@@ -107,7 +107,7 @@
   });
 
   const openAccept = r => simple(r, {
-    title: 'Tiếp nhận', submitText: 'Tiếp nhận', submitClass: 'btn-success', url: 'accept', done: 'Đã tiếp nhận và phân công',
+    title: 'Tiếp nhận', submitText: 'Tiếp nhận', submitClass: 'btn-success', url: 'accept', done: isAdmin ? 'Đã tiếp nhận và phân công' : 'Đã tiếp nhận yêu cầu',
     body: UI.field('Mức độ ưu tiên', `<select name="priority" class="form-select">${UI.options('priority', 'MEDIUM')}</select>`, 6)
       + UI.field('Nhân viên phụ trách', (isAdmin ? `<select name="assignedTo" class="form-select">${staffOptions(user.id)}</select>` : `<select name="assignedTo" class="form-select" disabled>${staffOptions(user.id, true)}</select><div class="form-text">Nhân viên tự nhận xử lý; phân công cho người khác do quản trị viên thực hiện</div>`), 6)
       + UI.field('Ghi chú', '<input name="note" class="form-control" maxlength="2000">'),

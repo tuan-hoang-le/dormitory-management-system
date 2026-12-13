@@ -130,6 +130,7 @@ public class DashboardService {
                 pending.size(), inProgress, overdue.size(),
                 overdue.stream().map(InvoiceResponse::remainingAmount).reduce(BigDecimal.ZERO, BigDecimal::add),
                 contractService.list(null, null, true),
-                pending.stream().filter(r -> r.priority() == RequestPriority.HIGH).limit(5).toList(), now);
+                java.util.stream.Stream.concat(pending.stream(), inProgress.stream())
+                        .filter(r -> r.priority() == RequestPriority.HIGH).limit(5).toList(), now);
     }
 }

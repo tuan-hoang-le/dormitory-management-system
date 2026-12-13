@@ -93,4 +93,7 @@ public interface RoomAssignmentRepository extends JpaRepository<RoomAssignment, 
 
     @Query("select a from RoomAssignment a join fetch a.room where a.registrationId in :registrationIds order by a.id desc")
     List<RoomAssignment> findByRegistrationIdIn(@Param("registrationIds") java.util.Collection<Long> registrationIds);
+
+    @Query("select a from RoomAssignment a join fetch a.room where a.contract.id in :contractIds order by a.startDate desc, a.id desc")
+    List<RoomAssignment> findByContractIdInWithRoom(@Param("contractIds") java.util.Collection<Long> contractIds);
 }

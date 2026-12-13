@@ -13,7 +13,7 @@
         <div class="col-md-3">${UI.stat('bi-door-open-fill', 'g1', d.roomCode || 'Chưa có', 'Phòng đang ở', 'fs-5', d.building ? `<div class="small text-muted">Tòa ${UI.esc(d.building)} · từ ${UI.date(d.residentSince)}</div>` : '')}</div>
         <div class="col-md-3">${UI.stat('bi-file-earmark-text-fill', 'g2', c ? UI.date(c.endDate) : '—', 'Hợp đồng hết hạn', 'fs-5', c ? `<div class="small ${c.expiringSoon ? 'text-danger' : 'text-muted'}">${UI.esc(c.contractCode)}${c.daysRemaining != null ? ` · còn ${c.daysRemaining} ngày` : ''}</div>` : '')}</div>
         <div class="col-md-3">${UI.stat('bi-cash-coin', 'g3', UI.money(d.amountDue), 'Cần thanh toán', 'fs-5', `<div class="small ${d.overdueInvoices ? 'text-danger' : 'text-muted'}">${d.unpaidInvoices} hóa đơn${d.overdueInvoices ? ` · ${d.overdueInvoices} quá hạn` : ''}</div>`)}</div>
-        <div class="col-md-3">${UI.stat('bi-tools', 'g4', d.openRequests, 'Yêu cầu đang xử lý')}</div>
+        <div class="col-md-3">${UI.stat('bi-tools', 'g4', d.openRequests, 'Yêu cầu chưa hoàn tất')}</div>
       </div>
       ${!d.roomCode ? `<div class="alert alert-warning d-flex justify-content-between align-items-center">
         <span><i class="bi bi-info-circle me-2"></i>Bạn chưa được xếp phòng${d.latestRegistrationStatus ? ` — đăng ký gần nhất: <b>${UI.label('registration', d.latestRegistrationStatus)}</b>` : ''}.</span>

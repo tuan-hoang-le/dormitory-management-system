@@ -93,6 +93,11 @@ public class RoomService {
     @Transactional(readOnly = true)
     public AvailabilityResponse checkAvailability(Long id) {
         Room room = load(id);
+        staffScope.require(room);
+        Long ownRoomId = studentRoomId();
+        if (ownRoomId != null && !ownRoomId.equals(id)) {
+            throw BusinessException.forbidden("Bạn chỉ xem được thông tin phòng mình đang ở");
+        }
         long occupied = assignmentRepository.countByRoomIdAndStatus(id, AssignmentStatus.ACTIVE);
         long free = room.acceptsResidents() ? Math.max(0, room.getCapacity() - occupied) : 0;
         boolean available = room.acceptsResidents() && free > 0;
@@ -206,8 +211,17 @@ public class RoomService {
 
     /** Tòa nhập tay, hoặc mặc định là chữ cái đầu của mã phòng (A101 -> A). */
     private static String buildingOf(String building, String roomCode) {
-        if (StringUtils.hasText(building)) return building.trim().toUpperCase(Locale.ROOT);
-        return roomCode.substring(0, 1).toUpperCase(Locale.ROOT);
+        if (StringUtils.hasText(building)) {
+            String b = building.trim().toUpperCase(Locale.ROOT);
+            if (!b.matches("^[A-Z0-9_-]{1,20}$")) {
+                throw BusinessException.badRequest("Tên tòa nhà không hợp lệ");
+            }
+            return b;
+        }
+        if (!roomCode.isEmpty() && Character.isLetter(roomCode.charAt(0))) {
+            return roomCode.substring(0, 1).toUpperCase(Locale.ROOT);
+        }
+        throw BusinessException.badRequest("Vui lòng nhập tên tòa nhà (mã phòng không bắt đầu bằng chữ cái)");
     }
 
     private Room load(Long id) {

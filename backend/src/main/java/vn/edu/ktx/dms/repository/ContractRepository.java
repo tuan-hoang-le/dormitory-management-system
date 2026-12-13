@@ -65,5 +65,9 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
 
     boolean existsByStudentId(Long studentId);
 
+    boolean existsByStudentIdAndStatus(Long studentId, ContractStatus status);
+
+    Optional<Contract> findFirstByStudentIdAndStatus(Long studentId, ContractStatus status);
+
     boolean existsByCreatedById(Long accountId);
 }

@@ -17,13 +17,14 @@
 
   const renderRegistrations = () => {
     panel.innerHTML = `
+      <div class="alert alert-info d-none mb-3" id="regNotice"></div>
       <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
         <div class="d-flex flex-wrap gap-2">
           ${isStaff ? `<div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-            <input id="fQ" class="form-control" placeholder="Mã SV, họ tên, mã phòng..." value="${UI.esc(state.q)}"></div>` : ''}
-          <select id="fRegStatus" class="form-select" style="width:auto">${UI.options('registration', state.regStatus, 'Tất cả trạng thái')}</select>
+            <input id="fQ" class="form-control" aria-label="Tìm kiếm đăng ký" placeholder="Mã SV, họ tên, mã phòng..." value="${UI.esc(state.q)}"></div>` : ''}
+          <select id="fRegStatus" class="form-select" aria-label="Lọc trạng thái đăng ký" style="width:auto">${UI.options('registration', state.regStatus, 'Tất cả trạng thái')}</select>
         </div>
-        ${!isStaff ? '<button class="btn btn-primary" id="btnRegister"><i class="bi bi-plus-lg me-1"></i>Đăng ký ở KTX</button>' : ''}
+        ${!isStaff ? '<button class="btn btn-primary d-none" id="btnRegister"><i class="bi bi-plus-lg me-1"></i>Đăng ký ở KTX</button>' : ''}
       </div>
       <div class="table-responsive"><table class="table table-x">
         <thead><tr><th>Sinh viên</th><th>Phòng mong muốn</th><th>Phòng được phân</th><th>Ngày gửi</th><th>Trạng thái</th><th>Người duyệt / Lý do</th><th class="text-end">Thao tác</th></tr></thead>
@@ -38,7 +39,27 @@
     const loadRegs = async () => {
       tbody.innerHTML = UI.loading(7);
       try {
-        state.regs = await Http.get('/api/registrations', { q: state.q, status: state.regStatus });
+        const [regs, residence] = await Promise.all([
+          Http.get('/api/registrations', { q: state.q, status: state.regStatus }),
+          !isStaff ? Http.get('/api/lookups/my-residence') : Promise.resolve(null)
+        ]);
+        state.regs = regs;
+        if (!isStaff) {
+          const notice = panel.querySelector('#regNotice');
+          const hasPending = regs.some(r => r.status === 'PENDING');
+          if (residence && residence.roomId) {
+            btnReg.classList.add('d-none');
+            notice.classList.remove('d-none');
+            notice.innerHTML = `<i class="bi bi-house-check me-2"></i>Bạn đang cư trú tại phòng <b>${UI.esc(residence.roomCode)}</b> (từ ${UI.date(residence.since)}) nên không cần gửi đăng ký ở mới.`;
+          } else if (hasPending) {
+            btnReg.classList.add('d-none');
+            notice.classList.remove('d-none');
+            notice.innerHTML = '<i class="bi bi-hourglass-split me-2"></i>Bạn đang có yêu cầu đăng ký chờ duyệt. Vui lòng chờ nhân viên xử lý hoặc hủy đơn cũ trước khi gửi đơn mới.';
+          } else {
+            btnReg.classList.remove('d-none');
+            notice.classList.add('d-none');
+          }
+        }
         tbody.innerHTML = state.regs.map(r => `<tr data-row-id="${r.id}">
           <td><div class="fw-semibold">${UI.esc(r.studentName)}</div><div class="small text-muted">${UI.esc(r.studentCode)}${r.className ? ' · ' + UI.esc(r.className) : ''}</div></td>
           <td>${UI.esc(r.preferredRoomCode || 'Không chọn')}</td>
@@ -67,18 +88,19 @@
   };
 
   const renderAssignments = () => {
+    const asgCols = isStaff ? 7 : 6;
     panel.innerHTML = `
       <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
         <div class="d-flex flex-wrap gap-2">
           ${isStaff ? `<div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-            <input id="fQ" class="form-control" placeholder="Mã SV, họ tên, mã phòng..." value="${UI.esc(state.q)}"></div>` : ''}
-          <select id="fAsgStatus" class="form-select" style="width:auto">${UI.options('assignment', state.asgStatus, 'Tất cả trạng thái')}</select>
+            <input id="fQ" class="form-control" aria-label="Tìm kiếm phân phòng" placeholder="Mã SV, họ tên, mã phòng..." value="${UI.esc(state.q)}"></div>` : ''}
+          <select id="fAsgStatus" class="form-select" aria-label="Lọc trạng thái cư trú" style="width:auto">${UI.options('assignment', state.asgStatus, 'Tất cả trạng thái')}</select>
         </div>
         ${isStaff ? '<button class="btn btn-primary" id="btnAssign"><i class="bi bi-plus-lg me-1"></i>Phân phòng trực tiếp</button>' : ''}
       </div>
       <div class="table-responsive"><table class="table table-x">
-        <thead><tr><th>Sinh viên</th><th>Phòng</th><th>Ngày bắt đầu</th><th>Ngày kết thúc</th><th>Trạng thái</th><th>Lý do / Người thực hiện</th><th class="text-end">Thao tác</th></tr></thead>
-        <tbody id="tbody">${UI.loading(7)}</tbody></table></div>`;
+        <thead><tr><th>Sinh viên</th><th>Phòng</th><th>Ngày bắt đầu</th><th>Ngày kết thúc</th><th>Trạng thái</th><th>Lý do / Người thực hiện</th>${isStaff ? '<th class="text-end">Thao tác</th>' : ''}</tr></thead>
+        <tbody id="tbody">${UI.loading(asgCols)}</tbody></table></div>`;
 
     const tbody = panel.querySelector('#tbody');
     if (isStaff) panel.querySelector('#fQ').oninput = UI.debounce(e => { state.q = e.target.value.trim(); loadAsg(); });
@@ -87,7 +109,7 @@
     if (btnAssign) btnAssign.onclick = () => openDirectAssign(loadAsg);
 
     const loadAsg = async () => {
-      tbody.innerHTML = UI.loading(7);
+      tbody.innerHTML = UI.loading(asgCols);
       try {
         state.assignments = await Http.get('/api/assignments', { q: state.q, status: state.asgStatus });
         tbody.innerHTML = state.assignments.map(a => `<tr>
@@ -97,11 +119,13 @@
           <td class="text-nowrap">${UI.date(a.endDate)}</td>
           <td>${UI.badge('assignment', a.status)}</td>
           <td class="small">${UI.esc(a.reason || '—')}${a.assignedByName ? `<div class="text-muted">Bởi ${UI.esc(a.assignedByName)}</div>` : ''}</td>
-          <td class="text-end text-nowrap">
-            ${isStaff && a.status === 'ACTIVE' ? `<button class="btn btn-sm btn-outline-primary me-1" data-act="transfer" data-id="${a.id}">Chuyển phòng</button>
-              <button class="btn btn-sm btn-outline-danger" data-act="checkout" data-id="${a.id}">Trả phòng</button>` : ''}
-          </td></tr>`).join('') || UI.empty(7);
-      } catch (e) { tbody.innerHTML = UI.errorRow(7, e.message); }
+          ${isStaff ? `<td class="text-end text-nowrap">
+            ${a.status === 'ACTIVE' ? `<button class="btn btn-sm btn-outline-primary me-1" data-act="transfer" data-id="${a.id}">Chuyển phòng</button>
+              ${a.hasActiveContract
+                ? '<button class="btn btn-sm btn-outline-secondary" disabled title="Sinh viên đang có hợp đồng hiệu lực — kết thúc tại mục Hợp đồng">Trả phòng</button>'
+                : `<button class="btn btn-sm btn-outline-danger" data-act="checkout" data-id="${a.id}">Trả phòng</button>`}` : ''}
+          </td>` : ''}</tr>`).join('') || UI.empty(asgCols);
+      } catch (e) { tbody.innerHTML = UI.errorRow(asgCols, e.message); }
     };
 
     tbody.onclick = e => {

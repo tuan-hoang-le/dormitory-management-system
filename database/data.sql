@@ -46,12 +46,16 @@ INSERT INTO contract_history (contract_id, action, old_value, new_value, note, c
 (4, 'EXPIRE',   'ACTIVE',  'EXPIRED',                                                   'Hết thời hạn hợp đồng',   NULL, '2026-07-01 00:05:00'),
 (5, 'CREATE',   NULL,      'Mã HD2026-0005; 2026-12-15 → 2027-06-30; tiền phòng 450000', 'Tạo hợp đồng bản nháp', 2,    '2026-12-01 10:00:00');
 
+INSERT INTO room_registrations (student_id, preferred_room_id, status, registered_at, reviewed_by, reviewed_at, rejection_reason) VALUES
+(5, 3, 'APPROVED', '2026-11-28 09:00:00', 2, '2026-12-01 09:30:00', NULL),
+(6, 2, 'APPROVED', '2025-08-22 10:00:00', 1, '2025-08-25 08:30:00', NULL);
+
 INSERT INTO room_assignments (contract_id, student_id, room_id, registration_id, assigned_by, start_date, end_date, status, reason, created_at) VALUES
 (1, 1, 1, NULL, 2, '2026-09-01', NULL,         'ACTIVE', 'Phân phòng đầu năm học',           '2026-08-20 08:30:00'),
 (3, 3, 1, NULL, 2, '2026-01-01', NULL,         'ACTIVE', 'Phân phòng học kỳ 2',              '2025-12-22 08:30:00'),
 (2, 2, 3, NULL, 2, '2026-09-01', NULL,         'ACTIVE', 'Phân phòng đầu năm học',           '2026-08-20 08:45:00'),
-(5, 5, 3, NULL, 2, '2026-12-01', NULL,         'ACTIVE', 'Phân phòng theo đăng ký',          '2026-12-01 09:30:00'),
-(4, 6, 2, NULL, 1, '2025-09-01', '2026-06-30', 'ENDED',  'Trả phòng do hết hạn hợp đồng',    '2025-08-25 08:30:00');
+(5, 5, 3, 1,    2, '2026-12-01', NULL,         'ACTIVE', 'Phân phòng theo đăng ký',          '2026-12-01 09:30:00'),
+(4, 6, 2, 2,    1, '2025-09-01', '2026-06-30', 'ENDED',  'Trả phòng do hết hạn hợp đồng',    '2025-08-25 08:30:00');
 
 INSERT INTO utility_readings (room_id, utility_type, billing_period, previous_index, current_index, unit_price, recorded_by, created_at) VALUES
 (1, 'ELECTRICITY', '2026-10', 1100, 1200, 2000,  2, '2026-10-31 17:00:00'),
@@ -120,3 +124,15 @@ INSERT INTO maintenance_request_history (request_id, updated_by, old_status, new
 INSERT INTO staff_buildings (account_id, building) VALUES
 (2, 'A'),
 (2, 'B');
+
+-- Dữ liệu lịch sử mẫu cho đề xuất duyệt, yêu cầu hợp đồng và thông báo (đã xử lý / đã đọc để không làm lệch bộ đếm kiểm thử).
+INSERT INTO approval_requests (action_type, target_id, target_label, payload, reason, status, requested_by, reviewed_by, review_note, created_at, reviewed_at) VALUES
+('CONTRACT_CANCEL', 4, 'HD2025-0004 (SV006)', NULL, 'Kiểm tra đề xuất hủy bản nháp trước khi kích hoạt', 'REJECTED', 3, 1, 'Sinh viên xác nhận tiếp tục ký hợp đồng', '2025-08-27 09:00:00', '2025-08-27 11:00:00');
+
+INSERT INTO contract_requests (contract_id, request_type, requested_date, reason, status, requested_by, handled_by, handle_note, approval_id, created_at, handled_at) VALUES
+(3, 'EXTEND', '2026-12-31', 'Sinh viên đề nghị gia hạn học kỳ 1', 'APPROVED', 6, 2, 'Đã duyệt gia hạn đến 31/12/2026', NULL, '2026-06-18 10:00:00', '2026-06-20 15:00:00');
+
+INSERT INTO notifications (account_id, type, title, message, link, is_read, created_at) VALUES
+(1, 'SYSTEM_READY',       'Khởi tạo dữ liệu mẫu KTX',  'Hệ thống đã sẵn sàng với 5 phòng và 6 hồ sơ sinh viên', 'dashboard.html', TRUE, '2026-09-01 08:00:00'),
+(4, 'CONTRACT_SIGNED',    'Hợp đồng HD2026-0001 đã có hiệu lực', 'Thời hạn 01/09/2026 – 30/06/2027 tại phòng A101', 'contracts.html?id=1', TRUE, '2026-09-01 08:05:00'),
+(7, 'REGISTRATION_APPROVED', 'Đăng ký ở đã được duyệt', 'Bạn được xếp vào phòng B201 từ ngày 01/12/2026', 'registrations.html?tab=assignments', TRUE, '2026-12-01 09:30:00');
