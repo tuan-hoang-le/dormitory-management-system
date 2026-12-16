@@ -58,6 +58,29 @@ public class NotificationService {
                 Long.class, studentId), type, title, message, link);
     }
 
+    public record StudentMessage(Long studentId, String message, String link) {
+    }
+
+    public void toStudents(String type, String title, Collection<StudentMessage> messages) {
+        if (messages.isEmpty()) return;
+        Map<Long, Long> accountByStudent = new HashMap<>();
+        jdbc.query("SELECT student_id, account_id FROM students WHERE account_id IS NOT NULL",
+                rs -> {
+                    accountByStudent.put(rs.getLong(1), rs.getLong(2));
+                });
+        Long actor = actorId();
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now(clock));
+        String t = cut(title, 200);
+        List<Object[]> rows = new ArrayList<>();
+        for (StudentMessage m : messages) {
+            Long accountId = accountByStudent.get(m.studentId());
+            if (accountId == null || accountId.equals(actor)) continue;
+            rows.add(new Object[]{accountId, type, t, cut(m.message(), 500), cut(m.link(), 255), now});
+        }
+        if (rows.isEmpty()) return;
+        jdbc.batchUpdate("INSERT INTO notifications (account_id, type, title, message, link, is_read, created_at) VALUES (?, ?, ?, ?, ?, FALSE, ?)", rows);
+    }
+
     public void toAdmins(String type, String title, String message, String link) {
         toAccounts(jdbc.queryForList("SELECT account_id FROM accounts WHERE role = 'ADMIN' AND status = 'ACTIVE'", Long.class),
                 type, title, message, link);

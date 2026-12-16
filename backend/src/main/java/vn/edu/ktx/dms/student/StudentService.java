@@ -5,8 +5,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import vn.edu.ktx.dms.auth.AccountService;
 import vn.edu.ktx.dms.common.BusinessException;
+import vn.edu.ktx.dms.common.Usernames;
 import vn.edu.ktx.dms.domain.*;
+import vn.edu.ktx.dms.priority.PriorityRequestService;
 import vn.edu.ktx.dms.repository.*;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
@@ -26,11 +29,13 @@ public class StudentService {
     private final StudentRepository studentRepository;
     private final vn.edu.ktx.dms.notification.NotificationService notifications;
     private final AccountRepository accountRepository;
+    private final ApprovalRequestRepository approvalRepository;
     private final RoomAssignmentRepository assignmentRepository;
     private final RoomRegistrationRepository registrationRepository;
     private final ContractRepository contractRepository;
     private final InvoiceRepository invoiceRepository;
     private final MaintenanceRequestRepository maintenanceRepository;
+    private final PriorityRequestService priorityRequests;
     private final PasswordEncoder passwordEncoder;
     private final CurrentUser currentUser;
     private final Clock clock;
@@ -111,7 +116,6 @@ public class StudentService {
         student.setHometown(clean(req.hometown()));
         student.setEthnicity(clean(req.ethnicity()));
         student.setIdNumber(clean(req.idNumber()));
-        student.setPriorityGroup(req.priorityGroup());
         student.setUpdatedAt(LocalDateTime.now(clock));
         RoomAssignment active = assignmentRepository.findByStudentIdAndStatus(studentId, AssignmentStatus.ACTIVE).orElse(null);
         return toResponse(student, active);
@@ -131,11 +135,11 @@ public class StudentService {
         if (shouldCreateAccount) {
             String username = StringUtils.hasText(req.username())
                     ? req.username().trim()
-                    : code.toLowerCase(Locale.ROOT);
+                    : Usernames.fromCode(code);
             if (accountRepository.existsByUsernameIgnoreCase(username)) {
                 throw BusinessException.conflict("Tên đăng nhập " + username + " đã tồn tại");
             }
-            String rawPassword = StringUtils.hasText(req.password()) ? req.password() : "123456";
+            String rawPassword = StringUtils.hasText(req.password()) ? req.password() : AccountService.DEFAULT_STUDENT_PASSWORD;
             account = new Account();
             account.setUsername(username);
             account.setPasswordHash(passwordEncoder.encode(rawPassword));
@@ -293,11 +297,14 @@ public class StudentService {
                     "Sinh viên đã có lịch sử cư trú/hợp đồng/thanh toán nên được chuyển sang trạng thái ngừng hoạt động (INACTIVE)");
         }
 
+        priorityRequests.deleteForStudent(id);
         Account linked = student.getAccount();
         student.setAccount(null);
         studentRepository.delete(student);
         studentRepository.flush();
         if (linked != null && linked.getRole() == AccountRole.STUDENT) {
+            approvalRepository.deleteByRequestedById(linked.getId());
+            notifications.deleteForAccount(linked.getId());
             accountRepository.delete(linked);
         }
         return new DeleteResult(id, student.getStudentCode(), true, null, "Đã xóa vĩnh viễn hồ sơ sinh viên");

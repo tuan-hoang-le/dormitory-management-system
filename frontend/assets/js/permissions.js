@@ -19,6 +19,9 @@ const PERMISSIONS = {
   'rooms.view':                ['student', 'staff', 'admin'],  // sinh viên: phòng mình / phòng còn chỗ để đăng ký
   'rooms.manage':              ['staff'],                   // chỉ tòa được giao
   'roomTypes.manage':          ['admin'],                   // bảng giá theo loại phòng
+  'priority.request':          ['student'],
+  'priority.review':           ['staff'],
+  'priority.discounts':        ['admin'],
   // Đăng ký & xếp phòng
   'registrations.submit':      ['student'],
   'registrations.view':        ['staff', 'admin'],
@@ -66,7 +69,7 @@ const PERMISSIONS = {
 
 const PERMISSION_GROUPS = [
   ['Chung', ['dashboard.view', 'profile.self', 'account.changePassword']],
-  ['Quản lý sinh viên', ['students.view', 'students.manage']],
+  ['Quản lý sinh viên', ['students.view', 'students.manage', 'priority.request', 'priority.review', 'priority.discounts']],
   ['Quản lý phòng', ['rooms.view', 'rooms.manage', 'roomTypes.manage']],
   ['Đăng ký & xếp phòng', ['registrations.submit', 'registrations.view', 'registrations.review']],
   ['Quản lý hợp đồng', ['contracts.viewOwn', 'contracts.viewAll', 'contracts.request', 'contracts.draft', 'contracts.handleRequest', 'contracts.propose', 'contracts.editActiveFee']],
@@ -80,13 +83,16 @@ const PERMISSION_GROUPS = [
 
 const PERMISSION_LABELS = {
   'dashboard.view': 'Xem trang tổng quan theo vai trò',
-  'profile.self': 'Xem, sửa thông tin cá nhân (liên hệ, quê quán, CCCD, diện ưu tiên)',
+  'profile.self': 'Xem, sửa thông tin cá nhân (liên hệ, quê quán, CCCD)',
   'account.changePassword': 'Đổi mật khẩu của mình',
   'students.view': 'Xem danh sách, hồ sơ sinh viên',
   'students.manage': 'Thêm, sửa, ngừng hồ sơ sinh viên',
   'rooms.view': 'Xem phòng (sinh viên: phòng đang ở hoặc phòng còn chỗ)',
   'rooms.manage': 'Thêm, sửa, đổi trạng thái phòng (chỉ tòa được giao)',
   'roomTypes.manage': 'Cấu hình giá thuê theo loại phòng',
+  'priority.request': 'Gửi minh chứng diện ưu tiên của mình',
+  'priority.review': 'Kiểm tra minh chứng, xác nhận diện ưu tiên',
+  'priority.discounts': 'Cấu hình mức giảm tiền phòng theo diện ưu tiên',
   'registrations.submit': 'Gửi, hủy đăng ký ở ký túc xá',
   'registrations.view': 'Xem danh sách đăng ký, phân phòng',
   'registrations.review': 'Duyệt đăng ký theo diện ưu tiên, xếp / chuyển / trả phòng',

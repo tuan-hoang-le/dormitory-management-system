@@ -7,12 +7,13 @@
   if (!isStaff) { StudentRooms(root); return; }
   const state = { q: '', status: '', building: '', roomType: '', floor: '', availableOnly: false };
 
+  const canPriceLabel = can('roomTypes.manage') ? '' : 'Mức giảm do quản trị viên cấu hình.';
   root.innerHTML = `
     <div class="card-x">
       <div class="d-flex flex-wrap gap-2 mb-3" id="bTabs"></div>
-      <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
-        <div class="d-flex flex-wrap gap-2 align-items-center">
-          <div class="input-group" style="max-width:260px">
+      <div class="toolbar mb-3">
+        <div class="filters">
+          <div class="input-group search-box">
             <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
             <input id="fQ" class="form-control" placeholder="Mã phòng, tên phòng..." autocomplete="off">
           </div>
@@ -42,6 +43,12 @@
       </div>
       <div class="table-responsive"><table class="table table-x mb-0"><thead><tr><th>Loại phòng</th><th class="text-end">Giá thuê / tháng</th><th>Ghi chú</th><th class="text-center">Số phòng</th><th>Cập nhật</th>${can('roomTypes.manage') ? '<th class="text-end">Thao tác</th>' : ''}</tr></thead>
         <tbody id="priceBody"></tbody></table></div>
+    </div>
+    <div class="card-x mt-3">
+      <h6 class="fw-bold mb-0"><i class="bi bi-star me-1"></i>Mức giảm tiền phòng theo diện ưu tiên</h6>
+      <div class="small text-muted mb-2">Chỉ áp dụng cho sinh viên có minh chứng đã được nhân viên xác nhận, khi lập hóa đơn mới. Không giảm tiền điện, nước và phí khác. ${canPriceLabel}</div>
+      <div class="table-responsive"><table class="table table-x mb-0"><thead><tr><th>Diện ưu tiên</th><th class="text-end">Giảm tiền phòng</th>${can('roomTypes.manage') ? '<th class="text-end">Thao tác</th>' : ''}</tr></thead>
+        <tbody id="discountBody"></tbody></table></div>
     </div>
     <datalist id="roomTypeList"></datalist>`;
 
@@ -88,7 +95,7 @@
   const renderTabs = byBuilding => {
     const all = Object.values(byBuilding).reduce((a, x) => ({ rooms: a.rooms + x.rooms, capacity: a.capacity + x.capacity, occupied: a.occupied + x.occupied, free: a.free + x.free }), { rooms: 0, capacity: 0, occupied: 0, free: 0 });
     const f = n => Number(n).toLocaleString('vi-VN');
-    const tab = (b, x, label) => `<button class="btn btn-sm text-start ${state.building === b ? 'btn-primary' : 'btn-outline-primary'}" data-b="${b}" style="min-width:120px">
+    const tab = (b, x, label) => `<button class="btn btn-sm text-start ${state.building === b ? 'btn-primary' : 'btn-outline-primary'}" data-b="${b}">
         <div class="fw-semibold">${label} <span class="small opacity-75">· ${f(x.rooms)} phòng</span></div>
         <div class="small ${state.building === b ? '' : 'text-muted'}">${f(x.occupied)}/${f(x.capacity)} người · còn ${f(x.free)}</div></button>`;
     root.querySelector('#bTabs').innerHTML = tab('', all, 'Tất cả') + Object.entries(byBuilding).map(([b, x]) => tab(b, x, 'Tòa ' + UI.esc(b))).join('');
@@ -111,12 +118,12 @@
   const find = id => paged.find(id);
 
   const roomForm = (r = {}) => `<div class="row g-3">
-    ${UI.field('Mã phòng', `<input name="roomCode" class="form-control" maxlength="20" value="${UI.esc(r.roomCode || '')}" required>`, 4)}
-    ${UI.field('Tòa', `<input name="building" class="form-control text-uppercase" maxlength="20" value="${UI.esc(r.building || '')}" placeholder="Tự lấy theo mã">`, 2, user.buildings ? `Bạn phụ trách: ${UI.esc(user.buildings.join(', '))}` : 'Để trống = chữ cái đầu mã phòng')}
-    ${UI.field('Tên phòng', `<input name="roomName" class="form-control" maxlength="100" value="${UI.esc(r.roomName || '')}">`, 6)}
-    ${UI.field('Loại phòng', `<input name="roomType" class="form-control" maxlength="50" list="roomTypeList" value="${UI.esc(r.roomType || '')}" placeholder="VD: Tiêu chuẩn 4 người">`, 6, 'Chọn loại đã có giá để hợp đồng tự lấy giá thuê')}
-    ${UI.field('Tầng', `<input name="floorNumber" type="number" min="0" class="form-control" value="${r.floorNumber ?? ''}">`, 3)}
-    ${UI.field('Sức chứa', `<input name="capacity" type="number" min="1" max="50" class="form-control" value="${r.capacity ?? 4}" required>`, 3)}
+    ${UI.field('Mã phòng', `<input name="roomCode" class="form-control" maxlength="20" value="${UI.esc(r.roomCode || '')}" required>`, 6)}
+    ${UI.field('Tòa', `<input name="building" class="form-control text-uppercase" maxlength="20" value="${UI.esc(r.building || '')}" placeholder="Tự lấy theo mã">`, 6, user.buildings ? `Bạn phụ trách: ${UI.esc(user.buildings.join(', '))}` : 'Để trống = chữ cái đầu mã phòng')}
+    ${UI.field('Tên phòng', `<input name="roomName" class="form-control" maxlength="100" value="${UI.esc(r.roomName || '')}">`, 12)}
+    ${UI.field('Loại phòng', `<input name="roomType" class="form-control" maxlength="50" list="roomTypeList" value="${UI.esc(r.roomType || '')}" placeholder="VD: Tiêu chuẩn 4 người">`, 12, 'Chọn loại đã có giá để hợp đồng tự lấy giá thuê')}
+    ${UI.field('Tầng', `<input name="floorNumber" type="number" min="0" class="form-control" value="${r.floorNumber ?? ''}">`, 6)}
+    ${UI.field('Sức chứa', `<input name="capacity" type="number" min="1" max="50" class="form-control" value="${r.capacity ?? 4}" required>`, 6)}
     ${UI.field('Mô tả', `<textarea name="description" class="form-control" rows="2" maxlength="1000">${UI.esc(r.description || '')}</textarea>`, 12)}
   </div>`;
 
@@ -254,6 +261,34 @@
   });
   if (canPrice) root.querySelector('#btnPrice').onclick = () => openPrice();
   loadPrices();
+
+  const discountBody = root.querySelector('#discountBody');
+  const discountCols = canPrice ? 3 : 2;
+  let discounts = [];
+  const loadDiscounts = async () => {
+    try {
+      discounts = await Http.get('/api/priority-discounts');
+      discountBody.innerHTML = discounts.map(d => `<tr><td>${d.rank}. ${UI.esc(d.label)}</td>
+        <td class="text-end fw-semibold">${d.percent ? `${d.percent}%` : '<span class="text-muted fw-normal">Không giảm</span>'}</td>
+        ${canPrice ? `<td class="text-end"><button class="btn btn-sm btn-light" data-discount="${d.priorityGroup}" title="Sửa mức giảm"><i class="bi bi-pencil-square text-primary"></i></button></td>` : ''}</tr>`).join('');
+    } catch (e) { discountBody.innerHTML = UI.errorRow(discountCols, e.message); }
+  };
+  discountBody.addEventListener('click', e => {
+    const b = e.target.closest('[data-discount]');
+    if (!b) return;
+    const d = discounts.find(x => x.priorityGroup === b.dataset.discount);
+    UI.modal({
+      title: 'Mức giảm tiền phòng', submitText: 'Lưu mức giảm',
+      body: `<p>${UI.esc(d.label)}</p><div class="row g-3">${UI.field('Giảm (%)', `<input name="percent" type="number" min="0" max="100" step="1" class="form-control" value="${d.percent}" required>`, 6,
+        'Nhập 0 nếu không giảm. Áp dụng cho hóa đơn lập từ bây giờ; hóa đơn đã lập giữ nguyên.')}</div>`,
+      onSubmit: async f => {
+        await Http.put(`/api/priority-discounts/${d.priorityGroup}`, { percent: Number(f.percent) });
+        UI.toast('Đã lưu mức giảm');
+        loadDiscounts();
+      }
+    });
+  });
+  loadDiscounts();
   load();
 })();
 
@@ -309,7 +344,7 @@ function StudentRooms(root) {
       <div class="card-x">
         <div class="d-flex flex-wrap gap-2 mb-3" id="bTabs"></div>
         <div class="d-flex flex-wrap gap-2 mb-3">
-          <div class="input-group" style="max-width:300px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+          <div class="input-group search-box"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
             <input id="fQ" class="form-control" placeholder="Tìm mã phòng, tên phòng..." autocomplete="off"></div>
           <select id="fType" class="form-select" style="width:auto"><option value="">Tất cả loại phòng</option></select>
         </div>

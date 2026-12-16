@@ -7,19 +7,21 @@
   const canTerminate = can('contracts.propose');
   const canCancel = can('contracts.propose');
   const proposeOnly = true;
+  const historyText = v => UI.esc(v || '').replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3/$2/$1')
+    .replace(/\b(DRAFT|ACTIVE|EXPIRED|TERMINATED|CANCELLED)\b/g, k => UI.label('contract', k));
   const root = document.getElementById('content');
   const state = { q: '', status: '', expiring: false, requests: [] };
   let focusId = DeepLink.take('id');
   let focusRequest = DeepLink.take('request');
-  const REQ_TYPE = { EXTEND: 'Gia hạn', TERMINATE: 'Chấm dứt / hủy' };
+  const REQ_TYPE = ContractRequests.TYPE;
   const REQ_STATUS = { PENDING: ['Chờ nhân viên xử lý', 'warning'], FORWARDED: ['Chờ quản trị viên duyệt', 'info'], APPROVED: ['Đã chấp nhận', 'success'], REJECTED: ['Từ chối', 'danger'], WITHDRAWN: ['Đã rút', 'secondary'] };
 
   root.innerHTML = `
     <div class="alert alert-warning d-none" id="expAlert"></div>
     <div class="card-x">
-      ${isStaff ? `<div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
-        <div class="d-flex flex-wrap gap-2">
-          <div class="input-group" style="max-width:300px">
+      ${isStaff ? `<div class="toolbar mb-3">
+        <div class="filters">
+          <div class="input-group search-box">
             <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
             <input id="fQ" class="form-control" placeholder="Mã HĐ, mã SV, họ tên...">
           </div>
@@ -46,7 +48,7 @@
     </div>`;
 
   const tbody = root.querySelector('#tbody');
-  const nextDay = d => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+  const nextDay = ContractRequests.nextDay;
 
   const remaining = c => {
     if (c.daysRemaining === null || c.daysRemaining === undefined) return '<span class="text-muted">—</span>';
@@ -138,8 +140,6 @@
     if (focusRequest) { DeepLink.highlight(reqBody, focusRequest); focusRequest = null; }
   };
 
-  const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-
   const openRequestExtend = c => UI.modal({
     title: `Xin gia hạn hợp đồng ${c.contractCode}`, submitText: 'Gửi yêu cầu', submitClass: 'btn-success',
     body: `<div class="row g-3">
@@ -168,30 +168,7 @@
     }
   });
 
-  const handleRequest = (r, kind) => {
-    const extend = r.type === 'EXTEND';
-    const draft = r.contractStatus === 'DRAFT';
-    const dateField = kind !== 'approve' || (!extend && draft) ? ''
-      : extend ? UI.field('Gia hạn đến ngày', `<input name="date" type="date" class="form-control" value="${r.requestedDate || ''}" min="${nextDay(r.contractEndDate)}" required>`, 6)
-        : UI.field('Ngày trả phòng', `<input name="date" type="date" class="form-control" value="${r.requestedDate || today()}" max="${r.contractEndDate || ''}" required>`, 6, 'Ngày trong tương lai: hợp đồng rút ngắn đến ngày đó và tự kết thúc khi tới ngày');
-    const forward = kind === 'approve' && !extend;
-    UI.modal({
-      title: kind === 'approve' ? `Chấp nhận yêu cầu ${REQ_TYPE[r.type].toLowerCase()} – ${r.contractCode}` : `Từ chối yêu cầu – ${r.contractCode}`,
-      submitText: kind === 'approve' ? (forward ? 'Chấp nhận & gửi quản trị viên' : 'Chấp nhận') : 'Từ chối',
-      submitClass: kind === 'approve' ? 'btn-success' : 'btn-danger',
-      body: `<div class="row g-3">
-        <div class="col-12 small">${UI.esc(r.studentName)} (${UI.esc(r.studentCode)}): <i>${UI.esc(r.reason)}</i></div>
-        ${dateField}
-        ${UI.field(kind === 'approve' ? 'Ghi chú (không bắt buộc)' : 'Lý do từ chối', `<textarea name="note" class="form-control" rows="2" ${kind === 'reject' ? 'required' : ''}></textarea>`)}
-        ${forward ? '<div class="col-12 small text-muted">Chấm dứt / hủy hợp đồng là thao tác khó đảo ngược: hệ thống tạo đề xuất để quản trị viên duyệt, sinh viên được báo ở từng bước.</div>' : ''}
-      </div>`,
-      onSubmit: async d => {
-        await Http.post(`/api/contract-requests/${r.id}/${kind}`, { date: d.date || null, note: d.note || null });
-        UI.toast(kind === 'reject' ? 'Đã từ chối yêu cầu' : forward ? 'Đã chuyển quản trị viên duyệt' : 'Đã xử lý yêu cầu');
-        load();
-      }
-    });
-  };
+  const handleRequest = (r, kind) => ContractRequests.handle(r, kind, load);
 
   reqBody.addEventListener('click', async e => {
     const b = e.target.closest('[data-req]');
@@ -206,12 +183,11 @@
     let students = [];
     try { students = (await Http.get('/api/lookups/students')).filter(s => s.roomCode && s.status === 'ACTIVE'); }
     catch (e) { UI.toast(e.message, 'error'); return; }
-    UI.modal({
+    const modal = UI.modal({
       title: 'Tạo hợp đồng', submitText: 'Tạo bản nháp', size: 'modal-lg',
       body: `<div class="row g-3">
-        ${UI.field('Sinh viên đã được phân phòng', `<select name="studentId" class="form-select" required><option value="">-- Chọn sinh viên --</option>
-          ${students.map(s => `<option value="${s.id}">${UI.esc(s.fullName)} (${UI.esc(s.studentCode)}) - phòng ${UI.esc(s.roomCode)}</option>`).join('')}</select>`, 12,
-          students.length ? '' : 'Chưa có sinh viên nào được phân phòng (chức năng 4.4).')}
+        ${UI.field('Sinh viên đã được phân phòng', Pickers.studentHtml(), 12,
+          students.length ? 'Gõ họ tên (có dấu hoặc không dấu) hoặc mã sinh viên rồi chọn trong kết quả' : 'Chưa có sinh viên nào được phân phòng (chức năng 4.4).')}
         ${UI.field('Mã hợp đồng', '<input name="contractCode" class="form-control" maxlength="30" placeholder="Để trống để hệ thống tự sinh">', 6)}
         ${UI.field('Tiền phòng hằng tháng (₫)', '<input name="monthlyFee" type="number" min="0" step="1000" class="form-control" placeholder="Để trống = giá theo loại phòng">', 6, 'Mặc định lấy từ bảng giá theo loại phòng')}
         ${UI.field('Ngày bắt đầu', `<input name="startDate" type="date" class="form-control" value="${UI.today()}" required>`, 6)}
@@ -224,6 +200,7 @@
         load();
       }
     });
+    Pickers.bindStudent(modal.el, students, { required: true });
   };
 
   const openEdit = c => {
@@ -265,7 +242,7 @@
     body: `<div class="row g-3">
       <div class="col-12"><div class="small text-muted">Thời hạn hiện tại: <b>${UI.date(c.startDate)} → ${UI.date(c.endDate)}</b> · Phòng ${UI.esc(c.roomCode || '—')}</div></div>
       ${UI.field('Ngày kết thúc mới', `<input name="newEndDate" type="date" class="form-control" min="${nextDay(c.endDate)}" required>`, 6)}
-      ${UI.field('Ghi chú', '<input name="note" class="form-control" maxlength="500" placeholder="Lý do / thỏa thuận gia hạn">', 6)}
+      ${UI.field('Ghi chú', '<input name="note" class="form-control" maxlength="500" placeholder="VD: Ở thêm học kỳ sau">', 6)}
     </div>`,
     onSubmit: async d => {
       await Http.post(`/api/contracts/${c.id}/extend`, d);
@@ -328,7 +305,7 @@
         <div class="table-responsive"><table class="table table-x table-sm">
           <thead><tr><th>Thời điểm</th><th>Thao tác</th><th>Trước</th><th>Sau</th><th>Ghi chú</th><th>Người thực hiện</th></tr></thead>
           <tbody>${d.history.map(h => `<tr><td class="text-nowrap">${UI.datetime(h.createdAt)}</td><td>${UI.badge('action', h.action)}</td>
-            <td class="small">${UI.esc(h.oldValue || '')}</td><td class="small">${UI.esc(h.newValue || '')}</td><td class="small">${UI.esc(h.note || '')}</td>
+            <td class="small">${historyText(h.oldValue)}</td><td class="small">${historyText(h.newValue)}</td><td class="small">${UI.esc(h.note || '')}</td>
             <td class="small">${UI.esc(h.changedBy)}</td></tr>`).join('') || UI.empty(6, 'Chưa có lịch sử')}</tbody></table></div>`);
     } catch (e) {
       m.error(e.message);

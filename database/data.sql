@@ -151,3 +151,12 @@ INSERT INTO equipment (equipment_code, name, room_id, quantity, unit_value, stat
 INSERT INTO violations (violation_code, student_id, violation_date, rule_violated, description, penalty, status, recorded_by, resolved_by, resolution_note, resolved_at, created_at) VALUES
 ('VP261020-0001', 3, '2026-10-20', 'Về ký túc xá sau giờ quy định', 'Về lúc 23h45, quá giờ đóng cửa', 'Nhắc nhở lần 1', 'RESOLVED', 2, 2, 'Sinh viên đã ký cam kết', '2026-10-21 08:00:00', '2026-10-20 23:50:00'),
 ('VP261205-0002', 2, '2026-12-05', 'Sử dụng thiết bị điện công suất lớn', 'Dùng bếp điện trong phòng', 'Thu giữ thiết bị, cảnh cáo', 'PENDING', 2, NULL, NULL, NULL, '2026-12-05 20:00:00');
+
+INSERT INTO priority_discounts (priority_group, discount_percent) VALUES
+('CHINH_SACH', 50),
+('CON_NGUOI_CO_CONG', 50),
+('VUNG_KHO_KHAN', 30),
+('DAN_TOC_THIEU_SO', 30),
+('MO_COI', 50),
+('HO_NGHEO', 30),
+('DOI_XUNG_KICH', 10);

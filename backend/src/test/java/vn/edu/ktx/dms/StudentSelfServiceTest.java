@@ -112,6 +112,39 @@ class StudentSelfServiceTest {
     }
 
     @Test
+    void staffInboxCollectsStudentRequestsUntilHandled() throws Exception {
+        int requestId = JsonPath.read(body(mvc.perform(json(post("/api/contract-requests/contract/1"),
+                "{\"type\":\"TERMINATE\",\"requestedDate\":\"2026-12-25\",\"reason\":\"Chuyển ra ngoài ở\"}").with(SV001))), "$.id");
+        List<Map<String, Object>> invoices = JsonPath.read(body(mvc.perform(get("/api/invoices").with(SV001))), "$[?(@.remainingAmount > 0)]");
+        int invoiceId = (Integer) invoices.get(0).get("id");
+        mvc.perform(post("/api/invoices/" + invoiceId + "/claim-transfer").with(SV001)).andExpect(status().isOk());
+
+        String inbox = "/api/approvals/student-requests";
+        mvc.perform(get(inbox).with(SV001)).andExpect(status().isForbidden());
+        mvc.perform(get(inbox).with(ADMIN)).andExpect(jsonPath("$[?(@.category=='CONTRACT')].id", hasItem(requestId)));
+        mvc.perform(get(inbox).with(STAFF))
+                .andExpect(jsonPath("$[?(@.category=='CONTRACT')].id", hasItem(requestId)))
+                .andExpect(jsonPath("$[?(@.category=='PAYMENT')].id", hasItem(invoiceId)));
+
+        mvc.perform(json(post("/api/contract-requests/" + requestId + "/approve"), "{}").with(ADMIN)).andExpect(status().isForbidden());
+        String rejectUrl = "/api/invoices/" + invoiceId + "/reject-transfer";
+        mvc.perform(json(post(rejectUrl), "{\"note\":\"Chưa thấy tiền\"}").with(SV001)).andExpect(status().isForbidden());
+        mvc.perform(json(post(rejectUrl), "{\"note\":\"\"}").with(STAFF)).andExpect(status().isBadRequest());
+        mvc.perform(json(post(rejectUrl), "{\"note\":\"Chưa thấy tiền\"}").with(STAFF))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.invoice.transferClaimedAt", nullValue()));
+        mvc.perform(get("/api/notifications").with(SV001)).andExpect(jsonPath("$.items[0].type").value("PAYMENT_CLAIM_REJECTED"));
+        mvc.perform(json(post(rejectUrl), "{\"note\":\"Lặp lại\"}").with(STAFF)).andExpect(status().isBadRequest());
+
+        String forwarded = body(mvc.perform(json(post("/api/contract-requests/" + requestId + "/approve"), "{}").with(STAFF)));
+        mvc.perform(get(inbox).with(STAFF))
+                .andExpect(jsonPath("$[?(@.category=='CONTRACT')]", hasSize(0)))
+                .andExpect(jsonPath("$[?(@.category=='PAYMENT')]", hasSize(0)));
+        mvc.perform(get("/api/approvals").with(ADMIN))
+                .andExpect(jsonPath("$[?(@.id==" + JsonPath.<Integer>read(forwarded, "$.approvalId") + ")].terminatedDate", hasItem("2026-12-25")));
+    }
+
+    @Test
     void studentClaimsQrTransferAndStaffConfirms() throws Exception {
         List<Map<String, Object>> invoices = JsonPath.read(body(mvc.perform(get("/api/invoices").with(SV001))), "$[?(@.remainingAmount > 0)]");
         int invoiceId = (Integer) invoices.get(0).get("id");

@@ -22,6 +22,7 @@ public class AccountUserDetailsService implements UserDetailsService {
     @Transactional(readOnly = true)
     public AccountPrincipal loadUserByUsername(String username) {
         Account account = accountRepository.findByUsername(username)
+                .or(() -> accountRepository.findFirstByUsernameIgnoreCase(username))
                 .orElseThrow(() -> new UsernameNotFoundException(username));
         Long studentId = studentRepository.findByAccountId(account.getId()).map(Student::getId).orElse(null);
         return new AccountPrincipal(account.getId(), account.getUsername(), account.getPasswordHash(),

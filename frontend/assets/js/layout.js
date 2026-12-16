@@ -67,12 +67,13 @@ const Layout = {
         <div class="brand"><i class="bi bi-building"></i> Ký Túc Xá</div>
 ${items}
       </aside>
+      <div class="side-backdrop" id="sideBackdrop"></div>
       <div class="main">
         <header class="topbar">
           <div class="d-flex align-items-center gap-3">
-            <button class="btn btn-light d-lg-none" id="toggleSide"><i class="bi bi-list"></i></button>
+            <button class="btn btn-light d-lg-none" id="toggleSide" aria-label="Mở menu"><i class="bi bi-list"></i></button>
             <h1 id="pageTitle">${UI.esc(title)}</h1>
-            ${supervising ? '<span class="badge rounded-pill text-bg-light border" title="Quản trị viên chỉ xem; nhân viên thực hiện thao tác, quản trị viên duyệt đề xuất và giao việc"><i class="bi bi-eye me-1"></i>Chế độ giám sát</span>' : ''}
+            ${supervising ? '<span class="badge rounded-pill text-bg-light border" title="Quản trị viên chỉ xem; nhân viên thực hiện thao tác, quản trị viên duyệt đề xuất và giao việc"><i class="bi bi-eye me-sm-1"></i><span class="d-none d-sm-inline">Chế độ giám sát</span></span>' : ''}
           </div>
           <div class="d-flex align-items-center gap-3">
           <div class="dropdown" id="notif">
@@ -91,7 +92,7 @@ ${items}
             <a href="#" class="d-flex align-items-center gap-2 text-decoration-none text-dark" data-bs-toggle="dropdown">
               <div class="text-end d-none d-sm-block"><div class="fw-semibold" style="line-height:1">${UI.esc(user.name)}</div>
               <small class="text-muted">${ROLE_NAME[user.role]}${scopeText ? ' · ' + UI.esc(scopeText) : ''}</small></div>
-              <div class="avatar">${UI.esc(user.name.trim().split(' ').pop()[0] || '?')}</div>
+              <div class="avatar">${UI.esc(user.name.trim().split(' ').pop()[0] || '?').toUpperCase()}</div>
             </a>
             <ul class="dropdown-menu dropdown-menu-end">
               <!-- Tạm ẩn "Quyền của tôi": <li><a class="dropdown-item" href="permissions.html"><i class="bi bi-person-badge me-2"></i>Quyền của tôi</a></li> -->
@@ -104,7 +105,13 @@ ${items}
         </header>
         <main id="content"></main>
       </div>`;
-    document.getElementById('toggleSide').onclick = () => document.getElementById('sidebar').classList.toggle('open');
+    const toggleSide = open => {
+      document.getElementById('sidebar').classList.toggle('open', open);
+      document.getElementById('sideBackdrop').classList.toggle('open', open);
+    };
+    document.getElementById('toggleSide').onclick = () => toggleSide(true);
+    document.getElementById('sideBackdrop').onclick = () => toggleSide(false);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleSide(false); });
     document.getElementById('btnLogout').onclick = e => { e.preventDefault(); Auth.logout(); };
     document.getElementById('btnChangePw').onclick = e => { e.preventDefault(); Layout.changePassword(); };
     Notifications.init();

@@ -56,6 +56,10 @@ public class LoginAttemptGuard {
         entries.remove(keys(username, ip)[0]);
     }
 
+    public void unlock(String username) {
+        entries.remove(keys(username, null)[0]);
+    }
+
     private void bump(String key, int limit, Instant now) {
         entries.compute(key, (k, e) -> {
             int failures = (e == null || (e.lockedUntil() != null && !now.isBefore(e.lockedUntil()))) ? 1 : e.failures() + 1;

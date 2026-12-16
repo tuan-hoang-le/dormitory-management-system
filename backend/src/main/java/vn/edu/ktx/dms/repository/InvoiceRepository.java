@@ -14,7 +14,11 @@ import java.util.Optional;
 
 public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
-    boolean existsByContractIdAndBillingPeriodAndStatusNot(Long contractId, String billingPeriod, InvoiceStatus status);
+    @Query("select i.contract.id from Invoice i where i.billingPeriod = :period and i.status <> vn.edu.ktx.dms.domain.InvoiceStatus.CANCELLED")
+    List<Long> findInvoicedContractIds(@Param("period") String period);
+
+    @Query("select i.invoiceCode from Invoice i where i.invoiceCode like concat(:prefix, '%')")
+    List<String> findCodesStartingWith(@Param("prefix") String prefix);
 
     @Query("""
             select case when count(i) > 0 then true else false end from Invoice i
@@ -22,8 +26,6 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
               and i.status <> vn.edu.ktx.dms.domain.InvoiceStatus.CANCELLED
             """)
     boolean existsOpenForStudentsInPeriod(@Param("studentIds") Collection<Long> studentIds, @Param("period") String period);
-
-    boolean existsByInvoiceCode(String invoiceCode);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from Invoice i where i.id = :id")
@@ -41,14 +43,27 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     @Query("select distinct i from Invoice i join fetch i.student left join fetch i.payments where i.billingPeriod = :period")
     List<Invoice> findByBillingPeriodWithPayments(@Param("period") String period);
 
-    @Query("select i from Invoice i where i.student.id = :studentId and i.billingPeriod = :period and i.status <> vn.edu.ktx.dms.domain.InvoiceStatus.CANCELLED")
-    List<Invoice> findOpenByStudentAndPeriod(@Param("studentId") Long studentId, @Param("period") String period);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select i from Invoice i
+            where i.student.id in :studentIds and i.billingPeriod = :period
+              and i.status <> vn.edu.ktx.dms.domain.InvoiceStatus.CANCELLED
+            order by i.id
+            """)
+    List<Invoice> lockOpenForStudents(@Param("studentIds") Collection<Long> studentIds, @Param("period") String period);
 
     @Query("select distinct i from Invoice i left join fetch i.payments where i.contract.id = :contractId and i.status <> vn.edu.ktx.dms.domain.InvoiceStatus.CANCELLED")
     List<Invoice> findActiveByContractId(@Param("contractId") Long contractId);
 
     @Query("select distinct i from Invoice i join fetch i.student left join fetch i.payments where i.billingPeriod between :fromPeriod and :toPeriod")
     List<Invoice> findByPeriodRangeWithPayments(@Param("fromPeriod") String fromPeriod, @Param("toPeriod") String toPeriod);
+
+    @Query("""
+            select distinct i from Invoice i join fetch i.student join fetch i.contract left join fetch i.payments
+            where i.transferClaimedAt is not null
+              and i.status in (vn.edu.ktx.dms.domain.InvoiceStatus.UNPAID, vn.edu.ktx.dms.domain.InvoiceStatus.PARTIALLY_PAID)
+            """)
+    List<Invoice> findClaimedTransfers();
 
     boolean existsByStudentId(Long studentId);
 

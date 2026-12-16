@@ -15,11 +15,11 @@
   root.innerHTML = `
     <div class="card-x">
       <div class="d-flex flex-wrap gap-2 mb-3" id="roleTabs"></div>
-      <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
-        <div class="d-flex flex-wrap gap-2 align-items-center">
-          <div class="input-group" style="max-width:320px">
+      <div class="toolbar mb-3">
+        <div class="filters">
+          <div class="input-group search-box">
             <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-            <input id="fQ" class="form-control" placeholder="Tên đăng nhập, họ tên, mã SV, SĐT..." autocomplete="off">
+            <input id="fQ" class="form-control" placeholder="Tên đăng nhập, họ tên, mã SV..." autocomplete="off">
             <button class="btn btn-outline-secondary d-none" id="fQClear" title="Xóa tìm kiếm"><i class="bi bi-x-lg"></i></button>
           </div>
           <select id="fStatus" class="form-select" style="width:auto"></select>
@@ -262,24 +262,18 @@
     try { list.replace(id, await Http.get(`/api/accounts/${id}`)); } catch (e) { reload(true); }
   };
 
-  const studentSelectHtml = (students, currentId) => `
-    <select name="studentId" class="form-select">
-      <option value="">-- Không liên kết --</option>
-      ${students.map(s => `<option value="${s.id}" ${s.id == currentId ? 'selected' : ''}>${UI.esc(s.studentCode)} - ${UI.esc(s.fullName)}</option>`).join('')}
-    </select>`;
-
   const openCreate = async () => {
     let students = [];
     try { students = (await Http.get('/api/students')).filter(s => !s.accountId); }
     catch (e) { UI.toast(e.message, 'error'); return; }
-    UI.modal({
+    const modal = UI.modal({
       title: 'Thêm tài khoản mới', submitText: 'Tạo tài khoản',
       body: `<div class="row g-3">
-        ${UI.field('Tên đăng nhập', '<input name="username" class="form-control" minlength="3" maxlength="50" required>', 6)}
-        ${UI.field('Mật khẩu', '<input name="password" type="password" class="form-control" minlength="6" maxlength="100" required>', 6)}
+        ${UI.field('Tên đăng nhập', '<input name="username" class="form-control" minlength="3" maxlength="50" pattern="[a-z0-9]+" required autocomplete="off" autocapitalize="none">', 6, 'Chỉ gồm chữ cái thường không dấu (a-z) và số, từ 3 ký tự')}
+        ${UI.field('Mật khẩu', '<input name="password" type="password" class="form-control" minlength="6" maxlength="100" required autocomplete="new-password">', 6)}
         ${UI.field('Họ tên', '<input name="fullName" class="form-control" maxlength="100" required>', 6)}
         ${UI.field('Vai trò', `<select name="role" class="form-select" required>${UI.options('role', 'STAFF')}</select>`, 6)}
-        ${UI.field('Liên kết hồ sơ sinh viên (chỉ cho vai trò STUDENT)', studentSelectHtml(students, null), 12)}
+        ${UI.field('Liên kết hồ sơ sinh viên (chỉ cho vai trò STUDENT)', Pickers.studentHtml('Để trống nếu không liên kết, hoặc gõ họ tên / mã SV...'), 12)}
       </div>`,
       onSubmit: async d => {
         await Http.post('/api/accounts', {
@@ -290,6 +284,7 @@
         reload(true);
       }
     });
+    Pickers.bindStudent(modal.el, students);
   };
 
   const openEdit = async a => {
@@ -297,7 +292,7 @@
     try { students = (await Http.get('/api/students')).filter(s => !s.accountId || s.accountId === a.id); }
     catch (e) { UI.toast(e.message, 'error'); return; }
     const isSelf = a.id === user.id;
-    UI.modal({
+    const modal = UI.modal({
       title: `Cập nhật tài khoản ${a.username}`,
       body: `<div class="row g-3">
         ${UI.field('Họ tên', `<input name="fullName" class="form-control" maxlength="100" value="${UI.esc(a.fullName)}" required>`, 12)}
@@ -305,7 +300,7 @@
         ${UI.field('Trạng thái', `<select name="status" class="form-select" ${isSelf ? 'disabled' : ''}>${UI.options('accountStatus', a.status)}</select>`, 6)}
         ${UI.field('Số điện thoại', `<input name="phoneNumber" class="form-control" maxlength="20" value="${UI.esc(a.phoneNumber || '')}">`, 6)}
         ${UI.field('Chức vụ', `<input name="position" class="form-control" maxlength="100" value="${UI.esc(a.position || '')}">`, 6)}
-        ${UI.field('Sinh viên liên kết (chỉ cho STUDENT)', studentSelectHtml(students, a.studentId), 12)}
+        ${UI.field('Sinh viên liên kết (chỉ cho STUDENT)', Pickers.studentHtml('Để trống nếu không liên kết, hoặc gõ họ tên / mã SV...'), 12)}
         <div class="col-12 small text-muted"><i class="bi bi-key me-1"></i>Đổi mật khẩu: dùng nút <b>Đặt lại mật khẩu</b> ở danh sách.</div>
       </div>`,
       onSubmit: async d => {
@@ -321,6 +316,7 @@
         refreshRow(a.id);
       }
     });
+    Pickers.bindStudent(modal.el, students, { currentId: a.studentId });
   };
 
   const toggleStatus = async (a, status) => {

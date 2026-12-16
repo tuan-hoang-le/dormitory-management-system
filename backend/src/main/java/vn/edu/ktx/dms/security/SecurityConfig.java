@@ -60,7 +60,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/maintenance-requests/**").hasAnyRole(STAFF, ADMIN)
                         .requestMatchers("/api/lookups/my-residence").hasRole(STUDENT)
                         .requestMatchers("/api/approvals/**").hasAnyRole(STAFF, ADMIN)
-                        .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/forgot-password").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(ex -> ex
@@ -99,6 +99,12 @@ public class SecurityConfig {
      */
     private static OncePerRequestFilter sessionAccountGuard(AccountRevocations revocations) {
         return new OncePerRequestFilter() {
+            @Override
+            protected boolean shouldNotFilter(jakarta.servlet.http.HttpServletRequest req) {
+                String path = req.getRequestURI().substring(req.getContextPath().length());
+                return path.equals("/api/auth/login") || path.equals("/api/auth/register") || path.equals("/api/auth/forgot-password");
+            }
+
             @Override
             protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest req, HttpServletResponse res,
                                             jakarta.servlet.FilterChain chain) throws jakarta.servlet.ServletException, java.io.IOException {

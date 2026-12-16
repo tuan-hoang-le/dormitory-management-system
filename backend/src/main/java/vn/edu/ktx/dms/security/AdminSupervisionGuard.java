@@ -30,7 +30,8 @@ public class AdminSupervisionGuard extends OncePerRequestFilter {
 
     private static final List<String> OPERATIONS = List.of(
             "/api/students", "/api/rooms", "/api/registrations", "/api/assignments", "/api/contracts", "/api/contract-requests",
-            "/api/invoices", "/api/utility-readings", "/api/fees", "/api/maintenance-requests", "/api/equipment", "/api/violations");
+            "/api/invoices", "/api/utility-readings", "/api/fees", "/api/maintenance-requests", "/api/equipment", "/api/violations",
+            "/api/priority-requests");
 
     private static final List<Pattern> ADMIN_ALLOWED = List.of(
             Pattern.compile("POST /api/maintenance-requests/\\d+/(accept|reassign)"),

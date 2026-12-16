@@ -12,6 +12,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -34,6 +35,11 @@ public class GlobalExceptionHandler {
             MissingServletRequestParameterException.class, IllegalArgumentException.class})
     public ResponseEntity<ApiError> handleBadInput(Exception ex) {
         return build(HttpStatus.BAD_REQUEST, "Dữ liệu gửi lên không đúng định dạng");
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleUploadSize(MaxUploadSizeExceededException ex) {
+        return build(HttpStatus.BAD_REQUEST, "File gửi lên quá lớn, tối đa 5 MB");
     }
 
     @ExceptionHandler(AccessDeniedException.class)

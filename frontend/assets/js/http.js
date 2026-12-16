@@ -1,12 +1,13 @@
 const Http = {
   async request(method, url, body) {
+    const form = body instanceof FormData;
     let res;
     try {
       res = await fetch(url, {
         method,
         credentials: 'same-origin',
-        headers: Http.headers(body !== undefined),
-        body: body !== undefined ? JSON.stringify(body) : undefined
+        headers: Http.headers(body !== undefined && !form),
+        body: form ? body : body !== undefined ? JSON.stringify(body) : undefined
       });
     } catch (e) {
       throw Http.offline();
@@ -43,6 +44,7 @@ const Http = {
     return this.request('GET', qs ? `${url}?${qs}` : url);
   },
   post(url, body) { return this.request('POST', url, body ?? {}); },
+  upload(url, form) { return this.request('POST', url, form); },
   put(url, body) { return this.request('PUT', url, body); },
   del(url) { return this.request('DELETE', url); }
 };

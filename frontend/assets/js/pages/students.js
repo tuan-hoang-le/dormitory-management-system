@@ -12,9 +12,9 @@
   root.innerHTML = `
     <div class="card-x">
       <div class="d-flex flex-wrap gap-2 mb-3" id="rTabs"></div>
-      <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
-        <div class="d-flex flex-wrap gap-2 align-items-center">
-          <div class="input-group" style="max-width:320px">
+      <div class="toolbar mb-3">
+        <div class="filters">
+          <div class="input-group search-box">
             <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
             <input id="fQ" class="form-control" placeholder="Mã SV, họ tên, SĐT, lớp..." autocomplete="off">
             <button class="btn btn-outline-secondary d-none" id="fQClear" title="Xóa tìm kiếm"><i class="bi bi-x-lg"></i></button>
@@ -88,10 +88,10 @@
     ${UI.field('Quê quán', `<input name="hometown" class="form-control" maxlength="255" value="${UI.esc(s.hometown || '')}">`, 6)}
     ${UI.field('Dân tộc', `<input name="ethnicity" class="form-control" maxlength="50" value="${UI.esc(s.ethnicity || '')}" placeholder="VD: Kinh">`, 4)}
     ${UI.field('Số CMND/CCCD', `<input name="idNumber" class="form-control" pattern="\\d{9}|\\d{12}" maxlength="12" value="${UI.esc(s.idNumber || '')}">`, 4)}
-    ${UI.field('Diện ưu tiên', `<select name="priorityGroup" class="form-select">${priorityOptions(s.priorityGroup)}</select>`, isCreate ? 12 : 8)}
+    ${UI.field('Diện ưu tiên', `<select name="priorityGroup" class="form-select">${priorityOptions(s.priorityGroup)}</select>`, isCreate ? 12 : 8, 'Diện đặt tại đây chỉ dùng để xét chỗ ở. Muốn giảm tiền phòng, sinh viên phải gửi minh chứng và được xác nhận.')}
     ${isCreate
       ? `<div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="createAccount" id="chkAcc" checked>
-           <label class="form-check-label" for="chkAcc">Tự động tạo tài khoản đăng nhập cho sinh viên (username = mã SV viết thường, mật khẩu mặc định 123456)</label></div></div>`
+           <label class="form-check-label" for="chkAcc">Tự động tạo tài khoản đăng nhập cho sinh viên (tên đăng nhập = mã SV viết thường, bỏ ký tự đặc biệt; mật khẩu mặc định 123456)</label></div></div>`
       : UI.field('Trạng thái hồ sơ', `<select name="status" class="form-select">${UI.options('studentStatus', s.status)}</select>`, 4)}
   </div>`;
 
@@ -144,10 +144,17 @@
       <div class="col-md-6"><div class="small text-muted">Quê quán</div>${UI.esc(s.hometown || '—')}</div>
       <div class="col-md-3"><div class="small text-muted">Dân tộc</div>${UI.esc(s.ethnicity || '—')}</div>
       <div class="col-md-3"><div class="small text-muted">CMND/CCCD</div>${UI.esc(s.idNumber || '—')}</div>
-      <div class="col-md-6"><div class="small text-muted">Diện ưu tiên</div>${s.priorityLabel ? UI.esc(s.priorityLabel) : 'Không'}</div>
+      <div class="col-md-6"><div class="small text-muted">Diện ưu tiên</div>${s.priorityLabel ? UI.esc(s.priorityLabel) : 'Không'}<div class="small" data-proofs></div></div>
       <div class="col-md-6"><div class="small text-muted">Tài khoản liên kết</div>${UI.esc(s.username || 'Chưa có')}</div>
       <div class="col-md-6"><div class="small text-muted">Phòng đang ở</div>${s.roomCode ? `<b>${UI.esc(s.roomCode)}</b> (từ ${UI.date(s.checkInDate)})` : 'Chưa phân phòng'}</div>
-    </div>`
+    </div>`,
+    onShown: api => Http.get('/api/priority-requests', { studentId: s.id }).then(rows => {
+      const approved = rows.find(r => r.status === 'APPROVED' && r.priorityGroup === s.priorityGroup);
+      const pending = rows.find(r => r.status === 'PENDING');
+      api.el.querySelector('[data-proofs]').innerHTML =
+        (approved ? `<div class="text-break">Minh chứng: ${Priority.fileLink(approved)}</div>` : s.priorityGroup ? '<div class="text-danger">Chưa có minh chứng được xác nhận nên chưa giảm tiền phòng</div>' : '')
+        + (pending ? `<div><a href="approvals.html?priority=${pending.id}">Có minh chứng đang chờ kiểm tra</a></div>` : '');
+    }).catch(() => { })
   });
 
   const confirmDelete = s => UI.modal({

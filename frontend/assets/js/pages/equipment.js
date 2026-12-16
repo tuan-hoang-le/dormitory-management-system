@@ -10,9 +10,9 @@
     ${isStudent ? '<div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>Thiết bị đã bàn giao cho phòng bạn. Các thành viên trong phòng có trách nhiệm bảo quản; thấy hư hỏng hãy bấm <b>Báo hỏng</b> để ban quản lý xử lý kịp thời.</div>' : ''}
     <div class="row g-3 mb-3" id="summary"></div>
     <div class="card-x">
-      ${isStudent ? '' : `<div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
-        <div class="d-flex flex-wrap gap-2">
-          <div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+      ${isStudent ? '' : `<div class="toolbar mb-3">
+        <div class="filters">
+          <div class="input-group search-box"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
             <input id="fQ" class="form-control" placeholder="Mã, tên thiết bị, phòng..."></div>
           <select id="fRoom" class="form-select" style="width:auto"><option value="">Tất cả phòng</option></select>
         </div>

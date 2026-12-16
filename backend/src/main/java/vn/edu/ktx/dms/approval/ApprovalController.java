@@ -18,6 +18,12 @@ import java.util.List;
 public class ApprovalController {
 
     private final ApprovalService approvalService;
+    private final StudentInboxService studentInboxService;
+
+    @GetMapping("/student-requests")
+    public List<StudentInboxService.InboxItem> studentRequests() {
+        return studentInboxService.pending();
+    }
 
     @GetMapping
     public List<ApprovalResponse> list(@RequestParam(required = false) ApprovalStatus status) {

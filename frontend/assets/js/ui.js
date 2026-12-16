@@ -23,7 +23,7 @@ const UI = {
   esc(v) {
     return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   },
-  money(n) { return Number(n || 0).toLocaleString('vi-VN') + ' ₫'; },
+  money(n) { return Number(n || 0).toLocaleString('vi-VN') + '\u00a0₫'; },
   num(n) { return Number(n || 0).toLocaleString('vi-VN'); },
   date(d) { if (!d) return '—'; const [y, m, day] = String(d).slice(0, 10).split('-'); return `${day}/${m}/${y}`; },
   datetime(d) { if (!d) return '—'; return `${UI.date(d)} ${String(d).slice(11, 16)}`; },
@@ -122,7 +122,7 @@ const UI = {
 
   /** numClass: class CSS cho con số (vd 'fs-5'); sub: dòng phụ (HTML) dưới nhãn. */
   stat(icon, cls, value, label, numClass = '', sub = '') {
-    return `<div class="card-x stat h-100"><div class="ico ${cls}"><i class="bi ${icon}"></i></div><div><div class="num ${numClass}">${value}</div><div class="lbl">${label}</div>${sub}</div></div>`;
+    return `<div class="card-x stat h-100"><div class="ico ${cls}"><i class="bi ${icon}"></i></div><div class="min-w-0"><div class="num ${numClass}">${value}</div><div class="lbl">${label}</div>${sub}</div></div>`;
   },
 
   debounce(fn, ms = 300) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }

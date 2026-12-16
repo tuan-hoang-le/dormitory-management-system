@@ -82,10 +82,10 @@
     title: 'Thêm nhân viên', submitText: 'Tạo nhân viên',
     body: `<div class="row g-3">
       ${UI.field('Họ tên', '<input name="fullName" class="form-control" maxlength="100" required>', 12)}
-      ${UI.field('Tên đăng nhập', '<input name="username" class="form-control" minlength="3" maxlength="50" required autocomplete="off">', 6)}
+      ${UI.field('Tên đăng nhập', '<input name="username" class="form-control" minlength="3" maxlength="50" pattern="[a-z0-9]+" required autocomplete="off" autocapitalize="none">', 6, 'Chỉ gồm chữ cái thường không dấu (a-z) và số, từ 3 ký tự')}
       ${UI.field('Mật khẩu ban đầu', '<input name="password" type="password" class="form-control" minlength="6" maxlength="100" required autocomplete="new-password">', 6)}
       ${UI.field('Số điện thoại', '<input name="phoneNumber" class="form-control" maxlength="20">', 6)}
-      ${UI.field('Chức vụ', '<input name="position" class="form-control" maxlength="100" placeholder="VD: Cán bộ quản lý tòa A">', 6)}
+      ${UI.field('Chức vụ', '<input name="position" class="form-control" maxlength="100" placeholder="VD: Cán bộ tòa A">', 6)}
       <div class="col-12"><label class="form-label">Tòa phụ trách</label>${buildingChecks([])}</div>
     </div>`,
     onSubmit: async d => {

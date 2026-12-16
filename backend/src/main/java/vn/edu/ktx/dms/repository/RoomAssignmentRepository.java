@@ -37,15 +37,13 @@ public interface RoomAssignmentRepository extends JpaRepository<RoomAssignment, 
                                           @Param("periodEnd") LocalDate periodEnd);
 
     @Query("""
-            select a from RoomAssignment a join fetch a.room
-            where a.student.id = :studentId
-              and a.startDate <= :periodEnd
+            select a from RoomAssignment a join fetch a.room join fetch a.student
+            where a.startDate <= :periodEnd
               and (a.endDate is null or a.endDate >= :periodStart)
             order by a.startDate desc
             """)
-    List<RoomAssignment> findForStudentDuring(@Param("studentId") Long studentId,
-                                              @Param("periodStart") LocalDate periodStart,
-                                              @Param("periodEnd") LocalDate periodEnd);
+    List<RoomAssignment> findAllDuring(@Param("periodStart") LocalDate periodStart,
+                                       @Param("periodEnd") LocalDate periodEnd);
 
     @Query("select distinct a.student.id from RoomAssignment a")
     List<Long> findStudentIdsEverAssigned();

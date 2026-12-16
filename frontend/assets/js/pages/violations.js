@@ -14,9 +14,9 @@
     ${isStudent ? '<div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>Danh sách vi phạm nội quy của bạn do ban quản lý ghi nhận. Liên hệ cán bộ phụ trách tòa nếu có thắc mắc.</div>' : ''}
     <div class="row g-3 mb-3" id="summary"></div>
     <div class="card-x">
-      ${isStudent ? '' : `<div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
-        <div class="d-flex flex-wrap gap-2">
-          <div class="input-group" style="max-width:280px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+      ${isStudent ? '' : `<div class="toolbar mb-3">
+        <div class="filters">
+          <div class="input-group search-box"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
             <input id="fQ" class="form-control" placeholder="MSSV, họ tên, mã VP, nội quy..."></div>
         </div>
         ${canManage ? '<button class="btn btn-primary" id="btnAdd"><i class="bi bi-plus-lg me-1"></i>Ghi nhận vi phạm</button>' : ''}
