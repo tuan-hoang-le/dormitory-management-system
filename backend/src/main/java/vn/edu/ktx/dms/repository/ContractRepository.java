@@ -43,8 +43,8 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
                                          @Param("excludeId") Long excludeId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select c from Contract c where c.id = :id")
-    Optional<Contract> findByIdForUpdate(@Param("id") Long id);
+    @Query("select c from Contract c where c.id in :ids order by c.id")
+    List<Contract> lockAllByIds(@Param("ids") Collection<Long> ids);
 
     @Query("select distinct c.student.id from Contract c where c.status in :statuses")
     List<Long> findStudentIdsWithStatus(@Param("statuses") Collection<ContractStatus> statuses);

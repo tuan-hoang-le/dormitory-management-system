@@ -7,6 +7,7 @@ server:
       min-spare: 20
     accept-count: ${TOMCAT_ACCEPT_COUNT:1000}
     max-connections: 10000
+    max-swallow-size: 20MB
   compression:
     enabled: true
     mime-types: application/json,text/html,text/css,application/javascript
@@ -21,6 +22,10 @@ server:
 spring:
   application:
     name: dormitory-management
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/dormitory_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Ho_Chi_Minh}
     username: ${DB_USERNAME:root}
@@ -30,6 +35,7 @@ spring:
       maximum-pool-size: ${DB_POOL_SIZE:30}
       minimum-idle: 10
       connection-timeout: 10000
+      transaction-isolation: TRANSACTION_READ_COMMITTED
   sql:
     init:
       mode: ${DB_INIT:never}
@@ -63,6 +69,7 @@ spring:
 app:
   zone: Asia/Ho_Chi_Minh
   contract-expiring-days: 30
+  upload-dir: ${UPLOAD_DIR:../uploads}
   # Tài khoản nhận tiền cho mã VietQR trên hóa đơn. Đổi sang tài khoản thật của ban quản lý qua biến môi trường.
   payment:
     bank-bin: ${BANK_BIN:970422}

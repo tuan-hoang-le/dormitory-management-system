@@ -18,9 +18,9 @@
 
   const renderRegistrations = () => {
     panel.innerHTML = `
-      <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
-        <div class="d-flex flex-wrap gap-2">
-          ${isStaff ? `<div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+      <div class="toolbar mb-3">
+        <div class="filters">
+          ${isStaff ? `<div class="input-group search-box"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
             <input id="fQ" class="form-control" placeholder="Mã SV, họ tên, mã phòng..." value="${UI.esc(state.q)}"></div>` : ''}
           <select id="fRegStatus" class="form-select" style="width:auto">${UI.options('registration', state.regStatus, 'Tất cả trạng thái')}</select>
         </div>
@@ -76,9 +76,9 @@
 
   const renderAssignments = () => {
     panel.innerHTML = `
-      <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
-        <div class="d-flex flex-wrap gap-2">
-          ${isStaff ? `<div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+      <div class="toolbar mb-3">
+        <div class="filters">
+          ${isStaff ? `<div class="input-group search-box"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
             <input id="fQ" class="form-control" placeholder="Mã SV, họ tên, mã phòng..." value="${UI.esc(state.q)}"></div>` : ''}
           <select id="fAsgStatus" class="form-select" style="width:auto">${UI.options('assignment', state.asgStatus, 'Tất cả trạng thái')}</select>
         </div>
@@ -188,11 +188,10 @@
     try {
       [students, rooms] = await Promise.all([Http.get('/api/students', { status: 'ACTIVE', residing: false }), Http.get('/api/rooms/available')]);
     } catch (e) { UI.toast(e.message, 'error'); return; }
-    UI.modal({
+    const modal = UI.modal({
       title: 'Phân phòng cho sinh viên', submitText: 'Phân phòng',
       body: `<div class="row g-3">
-        ${UI.field('Sinh viên chưa có phòng', `<select name="studentId" class="form-select" required><option value="">-- Chọn sinh viên --</option>
-          ${students.map(s => `<option value="${s.id}">${UI.esc(s.studentCode)} - ${UI.esc(s.fullName)}</option>`).join('')}</select>`, 12)}
+        ${UI.field('Sinh viên chưa có phòng', Pickers.studentHtml(), 12, 'Gõ họ tên hoặc mã sinh viên rồi chọn trong kết quả')}
         ${UI.field('Phòng còn chỗ', roomOptions(rooms, null, false), 12)}
         ${UI.field('Ngày bắt đầu', `<input name="startDate" type="date" class="form-control" value="${UI.today()}" required>`, 6)}
         ${UI.field('Lý do / Ghi chú', '<input name="reason" class="form-control" maxlength="500">', 6)}
@@ -203,6 +202,7 @@
         reload();
       }
     });
+    Pickers.bindStudent(modal.el, students, { required: true });
   };
 
   const openTransfer = async (a, reload) => {

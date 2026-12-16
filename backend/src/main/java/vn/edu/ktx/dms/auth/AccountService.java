@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AccountService {
 
+    private final vn.edu.ktx.dms.priority.PriorityRequestService priorityRequests;
     private final AccountRepository accountRepository;
     private final StudentRepository studentRepository;
     private final RoomRegistrationRepository registrationRepository;
@@ -40,6 +41,10 @@ public class AccountService {
     private final Clock clock;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final vn.edu.ktx.dms.security.AccountRevocations revocations;
+    private final vn.edu.ktx.dms.security.LoginAttemptGuard loginGuard;
+    private final ApprovalRequestRepository approvalRepository;
+
+    public static final String DEFAULT_STUDENT_PASSWORD = "123456";
 
     private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
     private static final String PW_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz";
@@ -179,6 +184,22 @@ public class AccountService {
         notifications.toAccount(id, "PASSWORD_RESET", "Mật khẩu đã được đặt lại",
                 "Quản trị viên đã đặt lại mật khẩu tài khoản của bạn. Hãy đổi mật khẩu sau khi đăng nhập.", "dashboard.html");
         return new Credential(id, account.getUsername(), account.getFullName(), pw);
+    }
+
+    @Transactional
+    public void resetStudentToDefault(Long id) {
+        Account account = load(id);
+        if (account.getRole() != AccountRole.STUDENT) {
+            throw BusinessException.badRequest("Chỉ đặt lại mật khẩu mặc định cho tài khoản sinh viên");
+        }
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            throw BusinessException.badRequest("Tài khoản đang bị khóa, hãy mở khóa trước khi đặt lại mật khẩu");
+        }
+        account.setPasswordHash(passwordEncoder.encode(DEFAULT_STUDENT_PASSWORD));
+        revocations.revoke(id);
+        loginGuard.unlock(account.getUsername());
+        notifications.toAccount(id, "PASSWORD_RESET", "Mật khẩu đã được đặt lại",
+                "Mật khẩu của bạn đã trở về mặc định. Hãy đổi mật khẩu ngay để bảo vệ tài khoản.", "dashboard.html");
     }
 
     @Transactional
@@ -375,7 +396,9 @@ public class AccountService {
                 || invoiceRepository.existsByCreatedById(accountId)
                 || paymentRepository.existsByRecordedById(accountId)
                 || maintenanceRepository.existsByAssignedToId(accountId)
-                || maintenanceHistoryRepository.existsByUpdatedById(accountId);
+                || maintenanceHistoryRepository.existsByUpdatedById(accountId)
+                || approvalRepository.existsByRequestedById(accountId)
+                || priorityRequests.handledBy(accountId);
     }
 
     private static String blank(String s) {

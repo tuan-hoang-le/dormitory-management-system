@@ -17,10 +17,10 @@
     </ul>
     <div data-pane="invoices">
       <div class="card-x">
-        <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
-          <div class="d-flex flex-wrap gap-2">
-            ${isStaff ? `<div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-              <input id="fQ" class="form-control" placeholder="Mã hóa đơn, mã HĐ, mã SV, họ tên..."></div>` : ''}
+        <div class="toolbar mb-3">
+          <div class="filters">
+            ${isStaff ? `<div class="input-group search-box"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+              <input id="fQ" class="form-control" placeholder="Mã hóa đơn, mã SV, họ tên..."></div>` : ''}
             <input id="fPeriod" type="month" class="form-control" style="width:auto" title="Kỳ thanh toán">
             <div class="form-check align-self-center ms-1"><input class="form-check-input" type="checkbox" id="fOverdue"><label class="form-check-label" for="fOverdue">Quá hạn</label></div>
           </div>
@@ -40,7 +40,7 @@
     </div>
     <div data-pane="readings" class="d-none">
       <div class="card-x">
-        <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
+        <div class="toolbar mb-3">
           <div class="d-flex gap-2 align-items-center"><label class="small fw-semibold">Kỳ</label><input id="rPeriod" type="month" class="form-control" style="width:auto" value="${state.readingPeriod}"></div>
           ${canOperate ? '<button class="btn btn-primary" id="btnReading"><i class="bi bi-plus-lg me-1"></i>Ghi chỉ số</button>'
             : can('billing.editReading') ? '<button class="btn btn-outline-primary" id="btnReading"><i class="bi bi-pencil-square me-1"></i>Điều chỉnh chỉ số đã nhập</button>' : ''}
@@ -53,8 +53,8 @@
     </div>
     <div data-pane="payments" class="d-none">
       <div class="card-x">
-        ${isStaff ? `<div class="input-group mb-3" style="max-width:320px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-          <input id="pQ" class="form-control" placeholder="Mã hóa đơn, họ tên, mã giao dịch..." autocomplete="off"></div>` : ''}
+        ${isStaff ? `<div class="input-group search-box mb-3"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+          <input id="pQ" class="form-control" placeholder="Mã hóa đơn, họ tên, mã GD..." autocomplete="off"></div>` : ''}
         <div class="table-responsive il-scroll" id="pScroll"><table class="table table-x">
         <thead><tr><th>Thời điểm</th><th>Hóa đơn</th>${isStaff ? '<th>Sinh viên</th>' : ''}<th class="text-end">Số tiền</th><th>Phương thức</th><th>Mã giao dịch</th><th>Người ghi nhận</th></tr></thead>
         <tbody id="pBody"></tbody></table></div>
@@ -117,7 +117,7 @@
         <div class="col-md-2"><div class="small text-muted">Kỳ</div>${UI.period(i.billingPeriod)}</div>
         <div class="col-md-2"><div class="small text-muted">Hạn</div>${UI.date(i.dueDate)}</div>
       </div>
-      <table class="table table-x table-sm">
+      <div class="table-responsive"><table class="table table-x table-sm">
         <thead><tr><th>Khoản phí</th><th>Diễn giải</th><th class="text-end">SL</th><th class="text-end">Đơn giá</th><th class="text-end">Thành tiền</th>${editable ? '<th></th>' : ''}</tr></thead>
         <tbody>${d.items.map(it => `<tr><td>${UI.badge('fee', it.feeType)}</td><td class="small">${UI.esc(it.description)}</td>
           <td class="text-end">${UI.num(it.quantity)}</td><td class="text-end">${UI.money(it.unitPrice)}</td><td class="text-end">${UI.money(it.amount)}</td>
@@ -127,15 +127,15 @@
           <tr><td colspan="4" class="text-end">Đã thanh toán</td><td class="text-end">${UI.money(i.paidAmount)}</td>${editable ? '<td></td>' : ''}</tr>
           <tr><th colspan="4" class="text-end">Còn nợ</th><th class="text-end text-danger">${UI.money(i.remainingAmount)}</th>${editable ? '<th></th>' : ''}</tr>
         </tfoot>
-      </table>
+      </table></div>
       ${editable && canOperate ? `<div class="row g-2 align-items-end mb-3" id="addItemRow">
         <div class="col-md-6"><label class="form-label small fw-semibold">Thêm khoản phí khác</label><input class="form-control" id="itemDesc" placeholder="VD: Phí gửi xe" maxlength="255"></div>
         <div class="col-md-4"><input class="form-control" id="itemAmount" type="number" min="1" step="1000" placeholder="Số tiền"></div>
         <div class="col-md-2"><button type="button" class="btn btn-outline-primary w-100" id="itemAdd">Thêm</button></div></div>` : ''}
       <h6 class="fw-bold">Lịch sử thanh toán</h6>
-      <table class="table table-x table-sm"><thead><tr><th>Thời điểm</th><th class="text-end">Số tiền</th><th>Phương thức</th><th>Mã giao dịch</th><th>Người ghi nhận</th></tr></thead>
+      <div class="table-responsive"><table class="table table-x table-sm"><thead><tr><th>Thời điểm</th><th class="text-end">Số tiền</th><th>Phương thức</th><th>Mã giao dịch</th><th>Người ghi nhận</th></tr></thead>
         <tbody>${d.payments.map(p => `<tr><td>${UI.datetime(p.paidAt)}</td><td class="text-end">${UI.money(p.amount)}</td><td>${UI.label('method', p.paymentMethod)}</td>
-          <td>${UI.esc(p.transactionCode || '—')}</td><td>${UI.esc(p.recordedBy || '')}</td></tr>`).join('') || UI.empty(5, 'Chưa có thanh toán')}</tbody></table>`;
+          <td>${UI.esc(p.transactionCode || '—')}</td><td>${UI.esc(p.recordedBy || '')}</td></tr>`).join('') || UI.empty(5, 'Chưa có thanh toán')}</tbody></table></div>`;
   };
 
   const openDetail = async id => {
@@ -167,7 +167,7 @@
       <div class="col-12 small text-muted">${UI.esc(i.studentName)} · Kỳ ${UI.period(i.billingPeriod)} · Tổng ${UI.money(i.totalAmount)} · Còn nợ <b class="text-danger">${UI.money(i.remainingAmount)}</b></div>
       ${UI.field('Số tiền (₫)', `<input name="amount" type="number" min="1" max="${Number(i.remainingAmount)}" class="form-control" value="${Number(i.remainingAmount)}" required>`, 6, 'Không được vượt quá số tiền còn nợ')}
       ${UI.field('Phương thức', `<select name="paymentMethod" class="form-select">${UI.options('method', 'CASH')}</select>`, 6)}
-      ${UI.field('Mã giao dịch', '<input name="transactionCode" class="form-control" maxlength="100" placeholder="Bắt buộc nếu chuyển khoản">', 6)}
+      ${UI.field('Mã giao dịch', '<input name="transactionCode" class="form-control" maxlength="100" placeholder="VD: FT26350123">', 6)}
       ${UI.field('Thời điểm thanh toán', '<input name="paidAt" type="datetime-local" class="form-control">', 6, 'Để trống = thời điểm hiện tại')}
     </div>`,
     onSubmit: async d => {
@@ -256,33 +256,38 @@
     }
   });
 
-  const openOtherFee = async () => {
-    let rooms = [], students = [];
-    try { [rooms, students] = await Promise.all([Http.get('/api/lookups/rooms'), Http.get('/api/lookups/students')]); }
-    catch (e) { UI.toast(e.message, 'error'); return; }
-    UI.modal({
-      title: 'Thêm khoản phí khác', submitText: 'Áp dụng', size: 'modal-lg',
+  const openOtherFee = () => {
+    let targets;
+    const modal = UI.modal({
+      title: 'Thêm khoản phí khác', submitText: 'Áp dụng', size: 'modal-xl',
       body: `<div class="row g-3">
         ${UI.field('Kỳ áp dụng', `<input name="billingPeriod" type="month" class="form-control" value="${UI.currentPeriod()}" required>`, 4)}
         ${UI.field('Tên khoản phí', '<input name="description" class="form-control" maxlength="255" placeholder="VD: Phí vệ sinh" required>', 5)}
-        ${UI.field('Số tiền / sinh viên (₫)', '<input name="amount" type="number" min="1" step="1000" class="form-control" required>', 3)}
-        ${UI.field('Áp dụng cho cả phòng', `<select name="roomId" class="form-select"><option value="">-- Không chọn --</option>${rooms.map(r => `<option value="${r.id}">${UI.esc(r.roomCode)} (${r.occupied} người)</option>`).join('')}</select>`, 6)}
-        ${UI.field('Hoặc chọn sinh viên', `<select name="studentIds" class="form-select" multiple size="6">${students.map(s => `<option value="${s.id}">${UI.esc(s.fullName)} (${UI.esc(s.studentCode)})${s.roomCode ? ' - ' + UI.esc(s.roomCode) : ''}</option>`).join('')}</select>`, 6, 'Giữ Ctrl để chọn nhiều')}
-        <div class="col-12 small text-muted">Khoản phí được thêm vào hóa đơn kỳ tương ứng của sinh viên. Hóa đơn đã ghi nhận thanh toán thì không được điều chỉnh.</div>
+        ${UI.field('Số tiền / sinh viên (₫)', '<input name="amount" type="number" min="1" step="any" class="form-control" required>', 3)}
+        <div class="col-12">${FeeTargets.html}</div>
+        <div class="col-12 small text-muted">Khoản phí được thêm vào hóa đơn kỳ tương ứng của từng sinh viên. Ai chưa có hóa đơn kỳ này hoặc hóa đơn đã ghi nhận thanh toán thì không chọn được.</div>
         <div class="col-12" id="feeResult"></div>
       </div>`,
       onSubmit: async (d, m) => {
-        const ids = [...m.form.querySelector('[name=studentIds]').selectedOptions].map(o => Number(o.value));
+        const ids = targets.ids();
+        if (!ids.length) throw new Error('Vui lòng chọn ít nhất một sinh viên');
         const r = await Http.post('/api/fees/other', {
-          billingPeriod: d.billingPeriod, description: d.description, amount: Number(d.amount),
-          roomId: d.roomId ? Number(d.roomId) : null, studentIds: ids
+          billingPeriod: d.billingPeriod, description: d.description, amount: Number(d.amount), studentIds: ids
         });
-        m.el.querySelector('#feeResult').innerHTML = `<div class="alert alert-${r.applied ? 'success' : 'warning'} py-2 mb-0">Đã thêm vào ${r.applied} hóa đơn.
+        const result = m.el.querySelector('#feeResult');
+        result.innerHTML = `<div class="alert alert-${r.applied ? 'success' : 'warning'} py-2 mb-0">Đã thêm vào ${r.applied} hóa đơn.
           ${r.skipped.length ? `<ul class="mb-0 small">${r.skipped.map(s => `<li>${UI.esc(s)}</li>`).join('')}</ul>` : ''}</div>`;
+        if (r.applied) m.el.querySelector('[data-submit]').classList.add('d-none');
+        result.scrollIntoView({ block: 'nearest' });
         loadInvoices();
         return true;
       }
     });
+    targets = FeeTargets.bind(modal.el, modal.form.querySelector('[name=amount]'));
+    const period = modal.form.querySelector('[name=billingPeriod]');
+    const loadTargets = () => targets.load(period.value).catch(e => modal.error(e.message));
+    period.onchange = loadTargets;
+    loadTargets();
   };
 
   const loadReadings = async () => {

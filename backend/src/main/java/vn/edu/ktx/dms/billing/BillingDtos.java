@@ -56,8 +56,14 @@ public final class BillingDtos {
             @NotBlank(message = "Vui lòng nhập tên khoản phí") @Size(max = 255) String description,
             @NotNull(message = "Vui lòng nhập số tiền")
             @DecimalMin(value = "0", inclusive = false, message = "Số tiền phải lớn hơn 0") BigDecimal amount,
-            List<Long> studentIds,
-            Long roomId) {
+            @NotEmpty(message = "Vui lòng chọn ít nhất một sinh viên")
+            @Size(max = 5000, message = "Tối đa 5000 sinh viên mỗi lần") List<@NotNull Long> studentIds) {
+    }
+
+    public enum FeeState { OK, NO_INVOICE, LOCKED }
+
+    public record FeeCandidate(Long studentId, String studentCode, String fullName, String priorityLabel,
+                               Long roomId, String roomCode, FeeState state) {
     }
 
     public record OtherFeeResult(int applied, List<String> skipped) {

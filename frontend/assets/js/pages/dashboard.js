@@ -10,10 +10,10 @@
     const c = d.currentContract;
     root.innerHTML = `
       <div class="row g-3 mb-3">
-        <div class="col-md-3">${UI.stat('bi-door-open-fill', 'g1', d.roomCode || 'Chưa có', 'Phòng đang ở', 'fs-5', d.building ? `<div class="small text-muted">Tòa ${UI.esc(d.building)} · từ ${UI.date(d.residentSince)}</div>` : '')}</div>
-        <div class="col-md-3">${UI.stat('bi-file-earmark-text-fill', 'g2', c ? UI.date(c.endDate) : '—', 'Hợp đồng hết hạn', 'fs-5', c ? `<div class="small ${c.expiringSoon ? 'text-danger' : 'text-muted'}">${UI.esc(c.contractCode)}${c.daysRemaining != null ? ` · còn ${c.daysRemaining} ngày` : ''}</div>` : '')}</div>
-        <div class="col-md-3">${UI.stat('bi-cash-coin', 'g3', UI.money(d.amountDue), 'Cần thanh toán', 'fs-5', `<div class="small ${d.overdueInvoices ? 'text-danger' : 'text-muted'}">${d.unpaidInvoices} hóa đơn${d.overdueInvoices ? ` · ${d.overdueInvoices} quá hạn` : ''}</div>`)}</div>
-        <div class="col-md-3">${UI.stat('bi-tools', 'g4', d.openRequests, 'Yêu cầu đang xử lý')}</div>
+        <div class="col-sm-6 col-xl-3">${UI.stat('bi-door-open-fill', 'g1', d.roomCode || 'Chưa có', 'Phòng đang ở', 'fs-5', d.building ? `<div class="small text-muted">Tòa ${UI.esc(d.building)} · từ ${UI.date(d.residentSince)}</div>` : '')}</div>
+        <div class="col-sm-6 col-xl-3">${UI.stat('bi-file-earmark-text-fill', 'g2', c ? UI.date(c.endDate) : '—', 'Hợp đồng hết hạn', 'fs-5', c ? `<div class="small ${c.expiringSoon ? 'text-danger' : 'text-muted'}">${UI.esc(c.contractCode)}${c.daysRemaining != null ? ` · còn ${c.daysRemaining} ngày` : ''}</div>` : '')}</div>
+        <div class="col-sm-6 col-xl-3">${UI.stat('bi-cash-coin', 'g3', UI.money(d.amountDue), 'Cần thanh toán', 'fs-5', `<div class="small ${d.overdueInvoices ? 'text-danger' : 'text-muted'}">${d.unpaidInvoices} hóa đơn${d.overdueInvoices ? ` · ${d.overdueInvoices} quá hạn` : ''}</div>`)}</div>
+        <div class="col-sm-6 col-xl-3">${UI.stat('bi-tools', 'g4', d.openRequests, 'Yêu cầu đang xử lý')}</div>
       </div>
       ${!d.roomCode ? `<div class="alert alert-warning d-flex justify-content-between align-items-center">
         <span><i class="bi bi-info-circle me-2"></i>Bạn chưa được xếp phòng${d.latestRegistrationStatus ? ` — đăng ký gần nhất: <b>${UI.label('registration', d.latestRegistrationStatus)}</b>` : ''}.</span>
@@ -22,7 +22,7 @@
         <div class="col-lg-7"><div class="card-x h-100">
           <div class="d-flex justify-content-between mb-2"><h6 class="fw-bold mb-0">Hóa đơn cần thanh toán</h6>${link('payments.html', 'Xem tất cả')}</div>
           <table class="table align-middle mb-0"><tbody>${d.invoicesToPay.map(i => `<tr>
-            <td class="fw-semibold">${UI.esc(i.invoiceCode)}<div class="small text-muted">Kỳ ${UI.period(i.billingPeriod)} · hạn ${UI.date(i.dueDate)}</div></td>
+            <td class="fw-semibold"><span class="inv-code">${UI.esc(i.invoiceCode)}</span><div class="small text-muted">Kỳ ${UI.period(i.billingPeriod)} · hạn ${UI.date(i.dueDate)}</div></td>
             <td class="text-end fw-semibold ${i.overdue ? 'text-danger' : ''}">${UI.money(i.remainingAmount)}</td>
             <td class="text-end"><a class="btn btn-sm btn-primary" href="payments.html?pay=${i.id}"><i class="bi bi-qr-code me-1"></i>Trả bằng QR</a></td></tr>`).join('')
             || '<tr><td class="text-muted text-center py-3">Bạn không còn khoản nào cần thanh toán 🎉</td></tr>'}</tbody></table>
@@ -48,7 +48,7 @@
         <div class="border rounded-3 p-3 h-100 ${n ? '' : 'opacity-50'}"><div class="d-flex align-items-center gap-2"><i class="bi ${icon} fs-4 ${cls}"></i>
           <span class="fs-4 fw-bold">${n}</span></div><div class="small">${text}</div><div class="small fw-semibold text-primary mt-1">${cta} <i class="bi bi-arrow-right"></i></div></div></a></div>`;
       box.innerHTML = `<h6 class="fw-bold mb-3"><i class="bi bi-person-check me-1"></i>Việc cần quản trị viên xử lý</h6><div class="row g-3">
-        ${item('bi-check2-square', 'text-warning', d.pendingApprovals, 'Đề xuất của nhân viên chờ duyệt', 'approvals.html', 'Phê duyệt')}
+        ${item('bi-check2-square', 'text-warning', d.pendingApprovals, 'Đề xuất & yêu cầu chờ duyệt', 'approvals.html', 'Phê duyệt')}
         ${item('bi-person-plus', 'text-primary', staff.pendingRequests.length, 'Sự cố chưa có người nhận', 'staff.html', 'Giao việc')}
         ${item('bi-geo-alt', 'text-danger', uncovered.length, uncovered.length ? 'Tòa chưa có nhân viên riêng: ' + uncovered.map(b => b.building).join(', ') : 'Tòa chưa có nhân viên riêng', 'staff.html', 'Phân tòa')}
         ${item('bi-tags', 'text-secondary', noPrice.length, 'Loại phòng chưa có giá thuê', 'rooms.html', 'Cấu hình giá')}
@@ -62,14 +62,15 @@
     root.innerHTML = `
       ${d.buildings ? `<div class="alert alert-light border small"><i class="bi bi-geo-alt me-1"></i>Số liệu trong khu bạn phụ trách: <b>tòa ${UI.esc(d.buildings.join(', '))}</b>.</div>` : ''}
       <div class="row g-3 mb-3">
-        <div class="col-md-3">${UI.stat('bi-door-open-fill', 'g1', `${r.occupiedBeds}/${r.availableCapacity}`, 'Chỗ đang sử dụng', 'fs-5', `<div class="small text-muted">Lấp đầy ${r.utilizationRate}% · ${r.totalRooms} phòng</div>`)}</div>
-        <div class="col-md-3">${UI.stat('bi-clipboard-check-fill', 'g2', d.pendingRegistrations, 'Đăng ký chờ duyệt')}</div>
-        <div class="col-md-3">${UI.stat('bi-tools', 'g4', d.pendingRequests + d.inProgressRequests, 'Sự cố chưa xong', 'fs-5', `<div class="small text-muted">${d.pendingRequests} ${isAdmin ? 'chưa giao việc' : 'chờ tiếp nhận · ' + d.myAssignedRequests + ' việc của bạn'}</div>`)}</div>
-        <div class="col-md-3">${UI.stat('bi-exclamation-triangle-fill', 'g3', d.overdueInvoices, 'Hóa đơn quá hạn', 'fs-5', `<div class="small text-danger">${UI.money(d.overdueAmount)}</div>`)}</div>
+        <div class="col-sm-6 col-xl-3">${UI.stat('bi-door-open-fill', 'g1', `${r.occupiedBeds}/${r.availableCapacity}`, 'Chỗ đang sử dụng', 'fs-5', `<div class="small text-muted">Lấp đầy ${r.utilizationRate}% · ${r.totalRooms} phòng</div>`)}</div>
+        <div class="col-sm-6 col-xl-3">${UI.stat('bi-clipboard-check-fill', 'g2', d.pendingRegistrations, 'Đăng ký chờ duyệt')}</div>
+        <div class="col-sm-6 col-xl-3">${UI.stat('bi-tools', 'g4', d.pendingRequests + d.inProgressRequests, 'Sự cố chưa xong', 'fs-5', `<div class="small text-muted">${d.pendingRequests} ${isAdmin ? 'chưa giao việc' : 'chờ tiếp nhận · ' + d.myAssignedRequests + ' việc của bạn'}</div>`)}</div>
+        <div class="col-sm-6 col-xl-3">${UI.stat('bi-exclamation-triangle-fill', 'g3', d.overdueInvoices, 'Hóa đơn quá hạn', 'fs-5', `<div class="small text-danger">${UI.money(d.overdueAmount)}</div>`)}</div>
       </div>
       ${d.pendingApprovals ? `<div class="alert ${isAdmin ? 'alert-warning' : 'alert-info'} d-flex justify-content-between align-items-center">
         <span><i class="bi bi-check2-square me-2"></i>${isAdmin ? `Có <b>${d.pendingApprovals}</b> đề xuất đang chờ bạn duyệt.` : `Bạn có <b>${d.pendingApprovals}</b> đề xuất đang chờ quản trị viên duyệt.`}</span>
         ${link('approvals.html', isAdmin ? 'Duyệt ngay' : 'Xem')}</div>` : ''}
+      ${isAdmin ? '' : '<div id="studentInbox"></div>'}
       ${isAdmin ? '<div class="card-x mb-3" id="adminTasks"><div class="text-muted small">Đang tải việc cần quản trị viên xử lý...</div></div>' : ''}
       <div class="row g-3">
         <div class="col-lg-4"><div class="card-x h-100"><h6 class="fw-bold">Tình trạng phòng</h6><canvas id="chRooms" height="220"></canvas></div></div>
@@ -86,6 +87,10 @@
         </div></div>
       </div>`;
     if (isAdmin) loadAdminTasks(d);
+    else Http.get('/api/approvals/student-requests').then(rows => {
+      if (rows.length) document.getElementById('studentInbox').innerHTML = `<div class="alert alert-warning d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-inbox me-2"></i>Có <b>${rows.length}</b> yêu cầu của sinh viên đang chờ bạn xử lý.</span>${link('approvals.html', 'Xử lý ngay')}</div>`;
+    }).catch(() => { });
     if (window.Chart) {
       new Chart(document.getElementById('chRooms'), {
         type: 'doughnut',

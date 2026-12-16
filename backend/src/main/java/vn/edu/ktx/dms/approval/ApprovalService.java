@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import vn.edu.ktx.dms.approval.ApprovalDtos.*;
+import vn.edu.ktx.dms.auth.AccountService;
 import vn.edu.ktx.dms.billing.InvoiceService;
 import vn.edu.ktx.dms.common.BusinessException;
 import vn.edu.ktx.dms.contract.ContractDtos;
@@ -13,6 +14,7 @@ import vn.edu.ktx.dms.domain.*;
 import vn.edu.ktx.dms.repository.ApprovalRequestRepository;
 import vn.edu.ktx.dms.repository.ContractRepository;
 import vn.edu.ktx.dms.repository.InvoiceRepository;
+import vn.edu.ktx.dms.repository.StudentRepository;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
 import vn.edu.ktx.dms.security.StaffScope;
@@ -36,6 +38,8 @@ public class ApprovalService {
     private final InvoiceRepository invoiceRepository;
     private final ContractService contractService;
     private final InvoiceService invoiceService;
+    private final AccountService accountService;
+    private final StudentRepository studentRepository;
     private final CurrentUser currentUser;
     private final vn.edu.ktx.dms.notification.NotificationService notifications;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
@@ -92,6 +96,7 @@ public class ApprovalService {
                 if (!i.getPayments().isEmpty()) throw BusinessException.badRequest("Hóa đơn đã có thanh toán, không thể hủy");
                 a.setTargetLabel(i.getInvoiceCode() + " – " + i.getStudent().getFullName());
             }
+            case PASSWORD_RESET -> throw BusinessException.badRequest("Sinh viên tự gửi yêu cầu đặt lại mật khẩu ở trang đăng nhập");
         }
         a.setStatus(ApprovalStatus.PENDING);
         a.setRequestedBy(currentUser.accountRef());
@@ -101,6 +106,35 @@ public class ApprovalService {
                 currentUser.get().fullName() + " đề xuất " + actionLabel(saved.getActionType()).toLowerCase() + ": " + saved.getTargetLabel(),
                 "approvals.html?id=" + saved.getId());
         return toResponse(saved);
+    }
+
+    @Transactional
+    public void requestPasswordReset(String studentCode) {
+        Student found = studentRepository.findByStudentCodeIgnoreCase(studentCode).orElse(null);
+        if (found == null) return;
+        Student student = studentRepository.findByIdForUpdate(found.getId()).orElse(null);
+        if (student == null || student.getAccount() == null) return;
+        Account account = student.getAccount();
+        if (account.getRole() != AccountRole.STUDENT || account.getStatus() != AccountStatus.ACTIVE) return;
+        if (approvalRepository.existsByActionTypeAndTargetIdAndStatus(ApprovalAction.PASSWORD_RESET, account.getId(), ApprovalStatus.PENDING)) {
+            return;
+        }
+        ApprovalRequest a = new ApprovalRequest();
+        a.setActionType(ApprovalAction.PASSWORD_RESET);
+        a.setTargetId(account.getId());
+        a.setTargetLabel(shorten(student.getStudentCode() + " – " + student.getFullName(), 100));
+        a.setReason("Sinh viên quên mật khẩu. Liên hệ trong hồ sơ: SĐT " + orNone(student.getPhoneNumber())
+                + ", email " + orNone(student.getEmail()));
+        a.setStatus(ApprovalStatus.PENDING);
+        a.setRequestedBy(account);
+        a.setCreatedAt(LocalDateTime.now(clock));
+        ApprovalRequest saved = approvalRepository.save(a);
+        notifications.toAdmins("APPROVAL_NEW", "Yêu cầu đặt lại mật khẩu",
+                saved.getTargetLabel() + " quên mật khẩu, chờ bạn duyệt", "approvals.html?id=" + saved.getId());
+    }
+
+    private static String orNone(String value) {
+        return StringUtils.hasText(value) ? value : "chưa có";
     }
 
     /** Duyệt và thực hiện ngay. Nếu nghiệp vụ gốc từ chối (ví dụ sinh viên còn nợ), toàn bộ được hoàn tác và đề xuất vẫn chờ duyệt. */
@@ -114,6 +148,7 @@ public class ApprovalService {
             case CONTRACT_CANCEL -> contractService.cancel(a.getTargetId(), new ContractDtos.CancelRequest(shorten(a.getReason(), 500)),
                     fromStudentRequest(a.getId()));
             case INVOICE_CANCEL -> invoiceService.cancel(a.getTargetId());
+            case PASSWORD_RESET -> accountService.resetStudentToDefault(a.getTargetId());
         }
         return review(a, ApprovalStatus.APPROVED, req);
     }
@@ -143,6 +178,13 @@ public class ApprovalService {
         a.setReviewNote(req == null || !StringUtils.hasText(req.note()) ? null : req.note().trim());
         a.setReviewedAt(LocalDateTime.now(clock));
         boolean ok = status == ApprovalStatus.APPROVED;
+        if (a.getActionType() == ApprovalAction.PASSWORD_RESET) {
+            if (!ok) {
+                notifications.toAccount(a.getRequestedBy().getId(), "PASSWORD_RESET_REJECTED", "Yêu cầu đặt lại mật khẩu bị từ chối",
+                        "Lý do: " + a.getReviewNote(), "dashboard.html");
+            }
+            return toResponse(a);
+        }
         notifications.toAccount(a.getRequestedBy().getId(), ok ? "APPROVAL_APPROVED" : "APPROVAL_REJECTED",
                 (ok ? "Đề xuất đã được duyệt: " : "Đề xuất bị từ chối: ") + actionLabel(a.getActionType()).toLowerCase(),
                 a.getTargetLabel() + (a.getReviewNote() == null ? "" : ". Ghi chú: " + a.getReviewNote()),
@@ -185,6 +227,7 @@ public class ApprovalService {
             case CONTRACT_TERMINATE -> "Kết thúc hợp đồng";
             case CONTRACT_CANCEL -> "Hủy hợp đồng nháp";
             case INVOICE_CANCEL -> "Hủy hóa đơn";
+            case PASSWORD_RESET -> "Đặt lại mật khẩu";
         };
     }
 

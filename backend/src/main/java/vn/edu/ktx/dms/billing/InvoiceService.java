@@ -11,6 +11,8 @@ import vn.edu.ktx.dms.billing.BillingDtos.*;
 import vn.edu.ktx.dms.common.BillingPeriods;
 import vn.edu.ktx.dms.common.BusinessException;
 import vn.edu.ktx.dms.domain.*;
+import vn.edu.ktx.dms.notification.NotificationService.StudentMessage;
+import vn.edu.ktx.dms.priority.PriorityDiscountService;
 import vn.edu.ktx.dms.repository.*;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
@@ -35,8 +37,10 @@ public class InvoiceService {
     private final InvoiceRepository invoiceRepository;
     private final PaymentRepository paymentRepository;
     private final ContractRepository contractRepository;
+    private final StudentRepository studentRepository;
     private final RoomAssignmentRepository assignmentRepository;
     private final UtilityReadingRepository readingRepository;
+    private final PriorityDiscountService priorityDiscounts;
     private final CurrentUser currentUser;
     private final vn.edu.ktx.dms.notification.NotificationService notifications;
     private final StaffScope staffScope;
@@ -55,6 +59,16 @@ public class InvoiceService {
                         || i.getContract().getContractCode().toLowerCase(Locale.ROOT).contains(q)
                         || i.getStudent().getStudentCode().toLowerCase(Locale.ROOT).contains(q)
                         || i.getStudent().getFullName().toLowerCase(Locale.ROOT).contains(q))
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<InvoiceResponse> listClaimedTransfers() {
+        Set<String> scope = staffScope.buildings();
+        Map<Long, String> buildingByStudent = scope == null ? Map.of() : staffScope.buildingByStudent();
+        return invoiceRepository.findClaimedTransfers().stream()
+                .filter(i -> StaffScope.allowsStudent(scope, buildingByStudent, i.getStudent().getId()))
                 .map(this::toResponse)
                 .toList();
     }
@@ -121,8 +135,7 @@ public class InvoiceService {
         List<String> skipped = new ArrayList<>();
         Set<String> warnings = new LinkedHashSet<>();
         List<Invoice> created = new ArrayList<>();
-        Map<String, Optional<UtilityReading>> readingCache = new HashMap<>();
-        Map<Long, List<RoomAssignment>> occupantsCache = new HashMap<>();
+        List<StudentMessage> messages = new ArrayList<>();
 
         Set<String> scope = staffScope.buildings();
         Map<Long, String> buildingByStudent = scope == null ? Map.of() : staffScope.buildingByStudent();
@@ -131,11 +144,32 @@ public class InvoiceService {
                 .filter(c -> !c.effectiveEndDate().isBefore(periodStart))
                 .sorted(Comparator.comparing(Contract::getContractCode))
                 .toList();
+        if (contracts.isEmpty()) {
+            return new GenerateResult(period, 0, skipped,
+                    List.of("Không có hợp đồng nào cần lập hóa đơn trong kỳ " + period), List.of());
+        }
+
+        contractRepository.lockAllByIds(contracts.stream().map(Contract::getId).toList());
+        Set<Long> invoicedContracts = new HashSet<>(invoiceRepository.findInvoicedContractIds(period));
+        String codePrefix = codePrefix(ym);
+        Set<String> usedCodes = new HashSet<>(invoiceRepository.findCodesStartingWith(codePrefix));
+        Map<Long, List<RoomAssignment>> staysByStudent = new HashMap<>();
+        Map<Long, List<RoomAssignment>> occupantsByRoom = new HashMap<>();
+        for (RoomAssignment a : assignmentRepository.findAllDuring(periodStart, periodEnd)) {
+            staysByStudent.computeIfAbsent(a.getStudent().getId(), k -> new ArrayList<>()).add(a);
+            occupantsByRoom.computeIfAbsent(a.getRoom().getId(), k -> new ArrayList<>()).add(a);
+        }
+        Map<String, UtilityReading> readings = new HashMap<>();
+        for (UtilityReading r : readingRepository.findByBillingPeriod(period)) {
+            readings.put(readingKey(r.getRoom(), r.getUtilityType()), r);
+        }
+        Map<PriorityGroup, Integer> discounts = priorityDiscounts.percents();
+        Set<Long> provenStudents = priorityDiscounts.studentsWithApprovedProof();
+        Account creator = currentUser.accountRef();
         int sequence = 1;
         for (Contract contract : contracts) {
             Student student = contract.getStudent();
-            contractRepository.findByIdForUpdate(contract.getId());
-            if (invoiceRepository.existsByContractIdAndBillingPeriodAndStatusNot(contract.getId(), period, InvoiceStatus.CANCELLED)) {
+            if (invoicedContracts.contains(contract.getId())) {
                 skipped.add(contract.getContractCode() + " (" + student.getFullName() + "): đã có hóa đơn kỳ " + period);
                 continue;
             }
@@ -145,34 +179,34 @@ public class InvoiceService {
             invoice.setBillingPeriod(period);
             invoice.setDueDate(dueDate);
             invoice.setStatus(InvoiceStatus.UNPAID);
-            invoice.setCreatedBy(currentUser.accountRef());
-            sequence = assignCode(invoice, ym, sequence);
+            invoice.setCreatedBy(creator);
+            while (!usedCodes.add(codePrefix + String.format("%04d", sequence))) sequence++;
+            invoice.setInvoiceCode(codePrefix + String.format("%04d", sequence++));
 
-            addRoomFee(invoice, contract, ym);
-            for (RoomAssignment stay : assignmentRepository.findForStudentDuring(student.getId(), periodStart, periodEnd)) {
+            PriorityGroup group = provenStudents.contains(student.getId()) ? student.getPriorityGroup() : null;
+            addRoomFee(invoice, contract, ym, group, group == null ? 0 : discounts.getOrDefault(group, 0));
+            for (RoomAssignment stay : staysByStudent.getOrDefault(student.getId(), List.of())) {
                 Room room = stay.getRoom();
                 LocalDate chargeFrom = max(stay.getStartDate(), contract.getStartDate());
                 LocalDate chargeTo = stay.getEndDate() == null ? contract.effectiveEndDate() : min(stay.getEndDate(), contract.effectiveEndDate());
                 if (overlapDays(chargeFrom, chargeTo, ym) <= 0) continue;
                 for (UtilityType type : UtilityType.values()) {
-                    Optional<UtilityReading> reading = readingCache.computeIfAbsent(room.getId() + ":" + type,
-                            k -> readingRepository.findByRoomIdAndUtilityTypeAndBillingPeriod(room.getId(), type, period));
-                    if (reading.isEmpty()) {
+                    UtilityReading reading = readings.get(readingKey(room, type));
+                    if (reading == null) {
                         warnings.add("Phòng " + room.getRoomCode() + " chưa có chỉ số " + utilityLabel(type) + " kỳ " + period);
                         continue;
                     }
-                    List<RoomAssignment> occupants = occupantsCache.computeIfAbsent(room.getId(),
-                            k -> assignmentRepository.findInRoomDuring(room.getId(), periodStart, periodEnd));
-                    addUtilityFee(invoice, reading.get(), chargeFrom, chargeTo, occupants, ym);
+                    addUtilityFee(invoice, reading, chargeFrom, chargeTo, occupantsByRoom.get(room.getId()), ym);
                 }
             }
+            if (invoice.getTotalAmount().signum() == 0) invoice.setStatus(InvoiceStatus.PAID);
             Invoice saved = invoiceRepository.save(invoice);
             created.add(saved);
-            notifications.toStudent(student.getId(), "INVOICE_NEW", "Hóa đơn kỳ " + period,
+            messages.add(new StudentMessage(student.getId(),
                     "Hóa đơn " + saved.getInvoiceCode() + ": " + formatMoney(saved.getTotalAmount()) + " VNĐ, hạn " + dueDate,
-                    "payments.html?id=" + saved.getId());
+                    "payments.html?id=" + saved.getId()));
         }
-        if (contracts.isEmpty()) warnings.add("Không có hợp đồng nào cần lập hóa đơn trong kỳ " + period);
+        notifications.toStudents("INVOICE_NEW", "Hóa đơn kỳ " + period, messages);
         return new GenerateResult(period, created.size(), skipped, new ArrayList<>(warnings),
                 created.stream().map(this::toResponse).toList());
     }
@@ -201,39 +235,92 @@ public class InvoiceService {
 
     @Transactional
     public OtherFeeResult addOtherFee(OtherFeeRequest req) {
-        YearMonth ym = BillingPeriods.parse(req.billingPeriod());
-        String period = BillingPeriods.format(ym);
-        Set<Long> studentIds = new LinkedHashSet<>();
-        if (req.studentIds() != null) studentIds.addAll(req.studentIds());
-        if (req.roomId() != null) {
-            assignmentRepository.findInRoomDuring(req.roomId(), ym.atDay(1), ym.atEndOfMonth())
-                    .forEach(a -> studentIds.add(a.getStudent().getId()));
-        }
-        if (studentIds.isEmpty()) throw BusinessException.badRequest("Vui lòng chọn sinh viên hoặc phòng áp dụng khoản phí");
+        String period = BillingPeriods.format(BillingPeriods.parse(req.billingPeriod()));
+        Set<Long> studentIds = new LinkedHashSet<>(req.studentIds());
+        Map<Long, Student> students = new HashMap<>();
+        studentRepository.findAllById(studentIds).forEach(s -> students.put(s.getId(), s));
+        Map<Long, List<Invoice>> invoicesByStudent = new HashMap<>();
+        invoiceRepository.lockOpenForStudents(studentIds, period)
+                .forEach(i -> invoicesByStudent.computeIfAbsent(i.getStudent().getId(), k -> new ArrayList<>()).add(i));
+        Set<String> scope = staffScope.buildings();
+        Map<Long, String> buildingByStudent = scope == null ? Map.of() : staffScope.buildingByStudent();
+        String description = req.description().trim();
 
         int applied = 0;
         List<String> skipped = new ArrayList<>();
-        Set<String> scope = staffScope.buildings();
-        Map<Long, String> buildingByStudent = scope == null ? Map.of() : staffScope.buildingByStudent();
         for (Long studentId : studentIds) {
+            Student student = students.get(studentId);
+            if (student == null) {
+                skipped.add("Sinh viên #" + studentId + ": không tồn tại");
+                continue;
+            }
+            String name = student.getFullName() + " (" + student.getStudentCode() + ")";
             if (!StaffScope.allowsStudent(scope, buildingByStudent, studentId)) {
-                skipped.add("Sinh viên #" + studentId + ": ngoài khu bạn phụ trách");
+                skipped.add(name + ": ngoài khu bạn phụ trách");
                 continue;
             }
-            List<Invoice> invoices = invoiceRepository.findOpenByStudentAndPeriod(studentId, period);
+            List<Invoice> invoices = invoicesByStudent.getOrDefault(studentId, List.of());
             if (invoices.isEmpty()) {
-                skipped.add("Sinh viên #" + studentId + ": chưa có hóa đơn kỳ " + period);
+                skipped.add(name + ": chưa có hóa đơn kỳ " + period);
                 continue;
             }
-            Invoice invoice = invoiceRepository.findByIdForUpdate(invoices.get(0).getId()).orElseThrow();
-            if (invoice.getStatus() != InvoiceStatus.UNPAID || !invoice.getPayments().isEmpty()) {
-                skipped.add(invoice.getInvoiceCode() + ": đã ghi nhận thanh toán, không thể thêm khoản phí");
+            Invoice invoice = invoices.stream().filter(InvoiceService::acceptsFees).findFirst().orElse(null);
+            if (invoice == null) {
+                skipped.add(name + ": hóa đơn đã ghi nhận thanh toán, không thể thêm khoản phí");
                 continue;
             }
-            invoice.addItem(InvoiceItem.of(FeeType.OTHER, req.description().trim(), BigDecimal.ONE, req.amount(), req.amount()));
+            boolean duplicated = invoices.stream().flatMap(i -> i.getItems().stream())
+                    .anyMatch(i -> i.getFeeType() == FeeType.OTHER && description.equalsIgnoreCase(i.getDescription()));
+            if (duplicated) {
+                skipped.add(name + ": đã có khoản phí \"" + description + "\" trong kỳ này");
+                continue;
+            }
+            invoice.addItem(InvoiceItem.of(FeeType.OTHER, description, BigDecimal.ONE, req.amount(), req.amount()));
             applied++;
         }
         return new OtherFeeResult(applied, skipped);
+    }
+
+    private static boolean acceptsFees(Invoice invoice) {
+        return invoice.getStatus() == InvoiceStatus.UNPAID && invoice.getPayments().isEmpty();
+    }
+
+    @Transactional(readOnly = true)
+    public List<FeeCandidate> feeCandidates(String billingPeriod) {
+        YearMonth ym = BillingPeriods.parse(billingPeriod);
+        Map<Long, FeeState> states = new HashMap<>();
+        Map<Long, Student> invoiced = new LinkedHashMap<>();
+        for (Invoice i : invoiceRepository.findByBillingPeriodWithPayments(BillingPeriods.format(ym))) {
+            if (i.getStatus() == InvoiceStatus.CANCELLED) continue;
+            Long id = i.getStudent().getId();
+            invoiced.put(id, i.getStudent());
+            if (acceptsFees(i)) states.put(id, FeeState.OK);
+            else states.putIfAbsent(id, FeeState.LOCKED);
+        }
+        Set<String> scope = staffScope.buildings();
+        Map<Long, String> buildingByStudent = scope == null ? Map.of() : staffScope.buildingByStudent();
+        List<FeeCandidate> result = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        Set<Long> housed = new HashSet<>();
+        for (RoomAssignment a : assignmentRepository.findAllDuring(ym.atDay(1), ym.atEndOfMonth())) {
+            Student s = a.getStudent();
+            if (!StaffScope.allowsStudent(scope, buildingByStudent, s.getId()) || !StaffScope.allows(scope, a.getRoom())) continue;
+            housed.add(s.getId());
+            if (seen.add(a.getRoom().getId() + ":" + s.getId())) result.add(candidate(s, a.getRoom(), states));
+        }
+        for (Student s : invoiced.values()) {
+            if (!housed.contains(s.getId()) && StaffScope.allowsStudent(scope, buildingByStudent, s.getId())) {
+                result.add(candidate(s, null, states));
+            }
+        }
+        return result;
+    }
+
+    private static FeeCandidate candidate(Student s, Room room, Map<Long, FeeState> states) {
+        return new FeeCandidate(s.getId(), s.getStudentCode(), s.getFullName(),
+                s.getPriorityGroup() == null ? null : s.getPriorityGroup().label(),
+                room == null ? null : room.getId(), room == null ? null : room.getRoomCode(),
+                states.getOrDefault(s.getId(), FeeState.NO_INVOICE));
     }
 
     @Transactional
@@ -326,6 +413,21 @@ public class InvoiceService {
         return recordPayment(invoiceId, new PaymentRequest(remaining, PaymentMethod.BANK_TRANSFER, null, txCode));
     }
 
+    @Transactional
+    public InvoiceDetail rejectTransfer(Long invoiceId, String note) {
+        Invoice invoice = invoiceRepository.findByIdForUpdate(invoiceId)
+                .orElseThrow(() -> BusinessException.notFound("Không tìm thấy hóa đơn"));
+        staffScope.requireStudent(invoice.getStudent().getId());
+        if (invoice.getTransferClaimedAt() == null || invoice.getStatus() == InvoiceStatus.PAID || invoice.getStatus() == InvoiceStatus.CANCELLED) {
+            throw BusinessException.badRequest("Hóa đơn không có báo chuyển khoản đang chờ xác nhận");
+        }
+        invoice.setTransferClaimedAt(null);
+        invoiceRepository.flush();
+        notifications.toStudent(invoice.getStudent().getId(), "PAYMENT_CLAIM_REJECTED", "Chưa xác nhận được chuyển khoản",
+                "Hóa đơn " + invoice.getInvoiceCode() + ": " + note.trim(), "payments.html?id=" + invoice.getId());
+        return detail(invoice.getId());
+    }
+
     private List<Invoice> visibleInvoices() {
         AccountPrincipal user = currentUser.get();
         if (user.isStudent()) return invoiceRepository.findByStudentIdWithPayments(currentUser.requireStudentId());
@@ -346,28 +448,32 @@ public class InvoiceService {
         return invoice;
     }
 
-    private int assignCode(Invoice invoice, YearMonth ym, int sequence) {
-        String prefix = "INV" + ym.getYear() + String.format("%02d", ym.getMonthValue()) + "-";
-        String code;
-        do {
-            code = prefix + String.format("%04d", sequence++);
-        } while (invoiceRepository.existsByInvoiceCode(code));
-        invoice.setInvoiceCode(code);
-        return sequence;
+    private static String codePrefix(YearMonth ym) {
+        return "INV" + ym.getYear() + String.format("%02d", ym.getMonthValue()) + "-";
     }
 
-    private void addRoomFee(Invoice invoice, Contract contract, YearMonth ym) {
+    private static String readingKey(Room room, UtilityType type) {
+        return room.getId() + ":" + type;
+    }
+
+    private void addRoomFee(Invoice invoice, Contract contract, YearMonth ym, PriorityGroup group, int percent) {
         long days = overlapDays(contract.getStartDate(), contract.effectiveEndDate(), ym);
         int monthDays = ym.lengthOfMonth();
         BigDecimal fee = contract.getMonthlyFee();
         String label = "Tiền phòng tháng " + monthLabel(ym);
-        if (days >= monthDays) {
-            invoice.addItem(InvoiceItem.of(FeeType.ROOM, label, BigDecimal.ONE, fee, fee));
-            return;
+        BigDecimal ratio = BigDecimal.ONE;
+        BigDecimal amount = fee;
+        if (days < monthDays) {
+            ratio = BigDecimal.valueOf(days).divide(BigDecimal.valueOf(monthDays), 2, RoundingMode.HALF_UP);
+            amount = fee.multiply(BigDecimal.valueOf(days)).divide(BigDecimal.valueOf(monthDays), 0, RoundingMode.HALF_UP);
+            label += " (" + days + "/" + monthDays + " ngày)";
         }
-        BigDecimal ratio = BigDecimal.valueOf(days).divide(BigDecimal.valueOf(monthDays), 2, RoundingMode.HALF_UP);
-        BigDecimal amount = fee.multiply(BigDecimal.valueOf(days)).divide(BigDecimal.valueOf(monthDays), 0, RoundingMode.HALF_UP);
-        invoice.addItem(InvoiceItem.of(FeeType.ROOM, label + " (" + days + "/" + monthDays + " ngày)", ratio, fee, amount));
+        if (percent > 0) {
+            BigDecimal reduction = amount.multiply(BigDecimal.valueOf(percent)).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP).min(amount);
+            amount = amount.subtract(reduction);
+            label += ". Đã giảm " + percent + "% (" + formatMoney(reduction) + " VNĐ), diện: " + group.label();
+        }
+        invoice.addItem(InvoiceItem.of(FeeType.ROOM, label, ratio, fee, amount));
     }
 
     private static LocalDate max(LocalDate a, LocalDate b) {

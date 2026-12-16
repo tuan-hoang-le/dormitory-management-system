@@ -3,6 +3,7 @@ package vn.edu.ktx.dms.auth;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import vn.edu.ktx.dms.common.Usernames;
 import vn.edu.ktx.dms.domain.AccountRole;
 import vn.edu.ktx.dms.domain.AccountStatus;
 
@@ -15,6 +16,7 @@ public final class AccountDtos {
 
     public record CreateRequest(
             @NotBlank(message = "Vui lòng nhập tên đăng nhập")
+            @jakarta.validation.constraints.Pattern(regexp = Usernames.PATTERN, message = Usernames.MESSAGE)
             @Size(min = 3, max = 50, message = "Tên đăng nhập từ 3 đến 50 ký tự") String username,
             @NotBlank(message = "Vui lòng nhập mật khẩu")
             @Size(min = 6, max = 100, message = "Mật khẩu từ 6 đến 100 ký tự") String password,

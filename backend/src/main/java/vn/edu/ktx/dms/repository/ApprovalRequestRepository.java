@@ -26,5 +26,9 @@ public interface ApprovalRequestRepository extends JpaRepository<ApprovalRequest
 
     boolean existsByActionTypeAndTargetIdAndStatus(ApprovalAction actionType, Long targetId, ApprovalStatus status);
 
+    boolean existsByRequestedById(Long accountId);
+
+    void deleteByRequestedById(Long accountId);
+
     long countByStatus(ApprovalStatus status);
 }

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import vn.edu.ktx.dms.common.Usernames;
 import vn.edu.ktx.dms.domain.StudentStatus;
 
 import java.time.LocalDate;
@@ -32,7 +33,8 @@ public final class StudentDtos {
             @Size(max = 50) String className,
             @Size(max = 100) String faculty,
             @NotBlank(message = "Vui lòng nhập tên đăng nhập")
-            @Pattern(regexp = "^[A-Za-z0-9._]{4,50}$", message = "Tên đăng nhập 4–50 ký tự, chỉ gồm chữ, số, dấu chấm hoặc gạch dưới") String username,
+            @Pattern(regexp = Usernames.PATTERN, message = Usernames.MESSAGE)
+            @Size(min = 4, max = 50, message = "Tên đăng nhập từ 4 đến 50 ký tự") String username,
             @NotBlank(message = "Vui lòng nhập mật khẩu")
             @Size(min = 8, max = 100, message = "Mật khẩu từ 8 đến 100 ký tự")
             @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "Mật khẩu phải có cả chữ và số") String password
@@ -57,6 +59,7 @@ public final class StudentDtos {
             @Pattern(regexp = "^$|^\\d{9}$|^\\d{12}$", message = "Số CMND/CCCD gồm 9 hoặc 12 chữ số") String idNumber,
             vn.edu.ktx.dms.domain.PriorityGroup priorityGroup,
             Boolean createAccount,
+            @Pattern(regexp = Usernames.PATTERN, message = Usernames.MESSAGE)
             @Size(max = 50, message = "Tên đăng nhập tối đa 50 ký tự") String username,
             @Size(min = 6, max = 100, message = "Mật khẩu từ 6 đến 100 ký tự") String password
     ) {
@@ -89,8 +92,7 @@ public final class StudentDtos {
             @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự") String address,
             @Size(max = 255, message = "Quê quán tối đa 255 ký tự") String hometown,
             @Size(max = 50, message = "Dân tộc tối đa 50 ký tự") String ethnicity,
-            @Pattern(regexp = "^$|^\\d{9}$|^\\d{12}$", message = "Số CMND/CCCD gồm 9 hoặc 12 chữ số") String idNumber,
-            vn.edu.ktx.dms.domain.PriorityGroup priorityGroup
+            @Pattern(regexp = "^$|^\\d{9}$|^\\d{12}$", message = "Số CMND/CCCD gồm 9 hoặc 12 chữ số") String idNumber
     ) {
     }
 

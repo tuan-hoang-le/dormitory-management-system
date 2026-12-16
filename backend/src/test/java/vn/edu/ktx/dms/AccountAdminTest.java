@@ -112,6 +112,67 @@ class AccountAdminTest {
     }
 
     @Test
+    void newStaffCanLogInFromTabThatRemembersAnotherAccount() throws Exception {
+        mvc.perform(json(post("/api/accounts"),
+                "{\"username\":\"nhanvienmoi\",\"password\":\"matkhau1\",\"fullName\":\"Nhân Viên Mới\",\"role\":\"STAFF\"}").with(ADMIN))
+                .andExpect(status().isCreated());
+        MockHttpSession otherTab = (MockHttpSession) mvc.perform(json(post("/api/auth/login"), "{\"username\":\"sv001\",\"password\":\"123456\"}"))
+                .andExpect(status().isOk()).andReturn().getRequest().getSession(false);
+        mvc.perform(get("/api/auth/me").header("X-Account-Id", "1").session(otherTab)).andExpect(status().isUnauthorized());
+        mvc.perform(json(post("/api/auth/login"), "{\"username\":\"NhanVienMoi\",\"password\":\"matkhau1\"}")
+                        .header("X-Account-Id", "1").session(otherTab))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("nhanvienmoi"))
+                .andExpect(jsonPath("$.role").value("STAFF"));
+    }
+
+    @Test
+    void usernameAllowsOnlyLowercaseLettersAndDigits() throws Exception {
+        for (String bad : List.of("NhanVien", "nhan_vien", "nhan.vien", "nhan vien", "nhânviên", "nhanvien@1")) {
+            mvc.perform(json(post("/api/accounts"),
+                    "{\"username\":\"" + bad + "\",\"password\":\"matkhau1\",\"fullName\":\"Thử Tên\",\"role\":\"STAFF\"}").with(ADMIN))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(json(post("/api/auth/register"),
+                    "{\"studentCode\":\"SVTEN1\",\"fullName\":\"Thử Tên\",\"dateOfBirth\":\"2004-05-20\",\"gender\":\"Nữ\","
+                            + "\"email\":\"thuten@student.edu.vn\",\"username\":\"" + bad + "\",\"password\":\"matkhau123\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message", containsString("Tên đăng nhập")));
+        }
+        mvc.perform(json(post("/api/students"), "{\"studentCode\":\"SV-TEN_01\",\"fullName\":\"Thử Tên\",\"gender\":\"Nam\",\"createAccount\":true}")
+                        .with(NewFeaturesTest.STAFF))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.username").value("svten01"));
+    }
+
+    @Test
+    void forgottenStudentPasswordReturnsToDefaultOnlyAfterAdminApproves() throws Exception {
+        String hash = encoder.encode("matkhaucu1");
+        jdbc.update("UPDATE accounts SET password_hash = ? WHERE username = 'sv001'", hash);
+        String login = "{\"username\":\"sv001\",\"password\":\"123456\"}";
+        for (int i = 0; i < 5; i++) mvc.perform(json(post("/api/auth/login"), login)).andExpect(status().isUnauthorized());
+
+        mvc.perform(json(post("/api/auth/forgot-password"), "{\"studentCode\":\"sv001\"}")).andExpect(status().isOk());
+        mvc.perform(json(post("/api/auth/forgot-password"), "{\"studentCode\":\"SV001\"}")).andExpect(status().isOk());
+        mvc.perform(json(post("/api/auth/forgot-password"), "{\"studentCode\":\"KHONGCO\"}")).andExpect(status().isOk());
+        mvc.perform(json(post("/api/auth/forgot-password"), "{\"studentCode\":\" \"}")).andExpect(status().isBadRequest());
+
+        String list = body(mvc.perform(get("/api/approvals").param("status", "PENDING").with(ADMIN)).andExpect(status().isOk()));
+        List<Integer> ids = JsonPath.read(list, "$[?(@.actionType=='PASSWORD_RESET')].id");
+        assertEquals(1, ids.size(), list);
+        String url = "/api/approvals/" + ids.get(0) + "/approve";
+        mvc.perform(get("/api/approvals").with(NewFeaturesTest.STAFF))
+                .andExpect(jsonPath("$[?(@.actionType=='PASSWORD_RESET')]", hasSize(0)));
+        mvc.perform(post(url).with(NewFeaturesTest.STAFF)).andExpect(status().isForbidden());
+        em.flush();
+        assertEquals(hash, jdbc.queryForObject("SELECT password_hash FROM accounts WHERE username = 'sv001'", String.class));
+
+        mvc.perform(post(url).with(ADMIN)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        em.flush();
+        mvc.perform(json(post("/api/auth/login"), login)).andExpect(status().isOk());
+        mvc.perform(post(url).with(ADMIN)).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void bulkLockUnlockAndResetOverFilteredResults() throws Exception {
         seed(300);
         // Khóa toàn bộ kết quả tìm "load01" (load0100..load0199 → 100 tài khoản)

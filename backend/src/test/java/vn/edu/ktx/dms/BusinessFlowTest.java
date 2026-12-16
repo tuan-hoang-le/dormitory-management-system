@@ -362,4 +362,26 @@ class BusinessFlowTest {
         mvc.perform(get("/api/rooms").with(ADMIN)).andExpect(jsonPath("$", hasSize(6)));
         mvc.perform(get("/api/rooms").with(TECH)).andExpect(jsonPath("$", hasSize(6)));
     }
+
+    @Test
+    void otherFeeAppliesOnlyToChosenStudentsOnce() throws Exception {
+        mvc.perform(json(post("/api/invoices/generate"), "{\"billingPeriod\":\"2026-12\"}").with(TECH)).andExpect(status().isCreated());
+        mvc.perform(get("/api/fees/candidates").param("billingPeriod", "2026-12").with(SV001)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/fees/candidates").param("billingPeriod", "2026-12").with(TECH))
+                .andExpect(jsonPath("$[?(@.studentCode=='SV001' && @.roomCode=='A101' && @.state=='OK')]").isNotEmpty());
+        mvc.perform(get("/api/fees/candidates").param("billingPeriod", "2026-10").with(TECH))
+                .andExpect(jsonPath("$[?(@.studentCode=='SV001' && @.state=='LOCKED')]").isNotEmpty());
+
+        String fee = "{\"billingPeriod\":\"2026-12\",\"description\":\"Phí vệ sinh\",\"amount\":20000,\"studentIds\":";
+        mvc.perform(json(post("/api/fees/other"), fee + "[]}").with(TECH)).andExpect(status().isBadRequest());
+        mvc.perform(json(post("/api/fees/other"), fee + "[1,2,2]}").with(TECH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.applied").value(2))
+                .andExpect(jsonPath("$.skipped.length()").value(0));
+        mvc.perform(json(post("/api/fees/other"), fee + "[1,3]}").with(TECH))
+                .andExpect(jsonPath("$.applied").value(1))
+                .andExpect(jsonPath("$.skipped.length()").value(1));
+        mvc.perform(json(post("/api/fees/other"), fee.replace("2026-12", "2026-10") + "[1]}").with(TECH))
+                .andExpect(jsonPath("$.applied").value(0));
+    }
 }

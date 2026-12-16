@@ -12,9 +12,9 @@
   root.innerHTML = `
     <div class="alert alert-info d-none" id="residence"></div>
     <div class="card-x">
-      <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
-        <div class="d-flex flex-wrap gap-2">
-          ${isStaff ? `<div class="input-group" style="max-width:260px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+      <div class="toolbar mb-3">
+        <div class="filters">
+          ${isStaff ? `<div class="input-group search-box"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
             <input id="fQ" class="form-control" placeholder="Mã YC, phòng, sinh viên..."></div>` : ''}
           <select id="fCat" class="form-select" style="width:auto">${UI.options('category', '', 'Tất cả loại sự cố')}</select>
           <input id="fFrom" type="date" class="form-control" style="width:auto" title="Gửi từ ngày">
@@ -151,10 +151,10 @@
           ${x.rejectionReason ? `<div class="col-12"><div class="alert alert-danger py-2 mb-0"><b>Lý do từ chối:</b> ${UI.esc(x.rejectionReason)}</div></div>` : ''}
         </div>
         <h6 class="fw-bold">Lịch sử xử lý</h6>
-        <table class="table table-x table-sm"><thead><tr><th>Thời điểm</th><th>Người cập nhật</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead>
+        <div class="table-responsive"><table class="table table-x table-sm"><thead><tr><th>Thời điểm</th><th>Người cập nhật</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead>
           <tbody>${d.history.map(h => `<tr><td class="text-nowrap">${UI.datetime(h.createdAt)}</td><td>${UI.esc(h.updatedBy)}</td>
             <td class="text-nowrap">${h.oldStatus && h.oldStatus !== h.newStatus ? UI.badge('request', h.oldStatus) + ' → ' : ''}${UI.badge('request', h.newStatus)}</td>
-            <td class="small">${UI.esc(h.note || '')}</td></tr>`).join('')}</tbody></table>`);
+            <td class="small">${UI.esc(h.note || '')}</td></tr>`).join('')}</tbody></table></div>`);
     } catch (e) {
       m.error(e.message);
     }

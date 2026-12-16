@@ -36,8 +36,8 @@
           <input class="form-control" id="className" name="className" maxlength="50"></div>
         <div class="col-12"><hr class="my-1"></div>
         <div class="col-sm-12"><label class="form-label small fw-semibold" for="username">Tên đăng nhập *</label>
-          <input class="form-control" id="username" name="username" required pattern="[A-Za-z0-9._]{4,50}" autocomplete="username">
-          <div class="form-text">4–50 ký tự: chữ, số, dấu chấm hoặc gạch dưới.</div></div>
+          <input class="form-control" id="username" name="username" required pattern="[a-z0-9]{4,50}" autocapitalize="none" autocomplete="username">
+          <div class="form-text">4–50 ký tự: chỉ gồm chữ cái thường không dấu (a-z) và số.</div></div>
         <div class="col-sm-6"><label class="form-label small fw-semibold" for="password">Mật khẩu *</label>
           <input class="form-control" id="password" name="password" type="password" required minlength="8" autocomplete="new-password">
           <div class="form-text">Tối thiểu 8 ký tự, có cả chữ và số.</div></div>

@@ -16,3 +16,5 @@ backend/target/
 .vscode/
 .DS_Store
 Thumbs.db
+
+uploads/

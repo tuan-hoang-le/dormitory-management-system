@@ -20,11 +20,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import vn.edu.ktx.dms.approval.ApprovalService;
 import vn.edu.ktx.dms.common.BusinessException;
 import vn.edu.ktx.dms.domain.Account;
 import vn.edu.ktx.dms.repository.AccountRepository;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.ForgotPasswordGuard;
 import vn.edu.ktx.dms.security.LoginAttemptGuard;
 import vn.edu.ktx.dms.student.StudentDtos;
 import vn.edu.ktx.dms.student.StudentService;
@@ -44,6 +46,8 @@ public class AuthController {
     private final CurrentUser currentUser;
     private final StudentService studentService;
     private final LoginAttemptGuard loginGuard;
+    private final ForgotPasswordGuard forgotGuard;
+    private final ApprovalService approvalService;
     private final vn.edu.ktx.dms.security.StaffScope staffScope;
     private final Clock clock;
 
@@ -81,6 +85,23 @@ public class AuthController {
         studentService.signUp(body);
         accountRepository.flush();
         return startSession(body.username(), body.password(), request, response);
+    }
+
+    public record ForgotPasswordRequest(
+            @NotBlank(message = "Vui lòng nhập mã sinh viên")
+            @Size(max = 20, message = "Mã sinh viên tối đa 20 ký tự") String studentCode) {
+    }
+
+    public record MessageResponse(String message) {
+    }
+
+    @PostMapping("/forgot-password")
+    public MessageResponse forgotPassword(@Valid @RequestBody ForgotPasswordRequest body, HttpServletRequest request) {
+        forgotGuard.checkAllowed(request.getRemoteAddr());
+        String code = body.studentCode().trim().toUpperCase(java.util.Locale.ROOT);
+        approvalService.requestPasswordReset(code);
+        return new MessageResponse("Đã ghi nhận yêu cầu cho mã sinh viên " + code
+                + ". Nếu mã đúng và đã có tài khoản, quản trị viên sẽ xem xét. Khi được duyệt, bạn đăng nhập bằng mật khẩu mặc định.");
     }
 
     private UserInfo startSession(String username, String password, HttpServletRequest request, HttpServletResponse response) {

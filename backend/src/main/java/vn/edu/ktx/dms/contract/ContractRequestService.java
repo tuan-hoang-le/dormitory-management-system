@@ -102,6 +102,7 @@ public class ContractRequestService {
         } else if (c.status() != ContractStatus.ACTIVE && c.status() != ContractStatus.DRAFT) {
             throw BusinessException.badRequest("Chỉ xin chấm dứt được hợp đồng đang hiệu lực hoặc bản nháp");
         }
+        jdbc.queryForList("SELECT contract_id FROM contracts WHERE contract_id = ? FOR UPDATE", Long.class, contractId);
         Long open = jdbc.queryForObject("SELECT COUNT(*) FROM contract_requests WHERE contract_id = ? AND status IN ('PENDING', 'FORWARDED')",
                 Long.class, contractId);
         if (open != null && open > 0) throw BusinessException.conflict("Hợp đồng này đã có yêu cầu đang chờ xử lý");
@@ -139,7 +140,9 @@ public class ContractRequestService {
             return get(id);
         }
         boolean draft = ContractStatus.DRAFT.name().equals(r.contractStatus());
-        LocalDate endDate = date != null ? date : LocalDate.now(clock);
+        LocalDate today = LocalDate.now(clock);
+        LocalDate endDate = date != null ? date
+                : r.requestedDate() != null && r.requestedDate().isAfter(today) ? r.requestedDate() : today;
         String reason = shorten("Sinh viên yêu cầu: " + r.reason() + (note == null ? "" : ". " + note), 500);
         if (user.isAdmin()) {
             if (draft) contractService.cancel(r.contractId(), new ContractDtos.CancelRequest(reason));
@@ -170,6 +173,7 @@ public class ContractRequestService {
     /** Sinh viên rút yêu cầu khi chưa được xử lý. */
     @Transactional
     public void withdraw(Long id) {
+        jdbc.queryForList("SELECT request_id FROM contract_requests WHERE request_id = ? FOR UPDATE", Long.class, id);
         RequestResponse r = get(id);
         if (!r.studentId().equals(currentUser.requireStudentId())) throw BusinessException.forbidden("Bạn chỉ được rút yêu cầu của chính mình");
         if (!"PENDING".equals(r.status())) throw BusinessException.badRequest("Yêu cầu đã được xử lý, không thể rút");

@@ -54,7 +54,10 @@ public class LookupController {
     public List<StudentOption> students() {
         Map<Long, RoomAssignment> active = assignmentRepository.findAllActive().stream()
                 .collect(Collectors.toMap(a -> a.getStudent().getId(), a -> a, (a, b) -> a));
+        java.util.Set<String> scope = staffScope.buildings();
+        Map<Long, String> buildingByStudent = scope == null ? Map.of() : staffScope.buildingByStudent();
         return studentRepository.findAll().stream()
+                .filter(s -> StaffScope.allowsStudent(scope, buildingByStudent, s.getId()))
                 .sorted(Comparator.comparing(Student::getStudentCode))
                 .map(s -> {
                     RoomAssignment a = active.get(s.getId());

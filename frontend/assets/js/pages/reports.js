@@ -25,7 +25,7 @@
         <li class="nav-item"><button class="nav-link" data-tab="rooms"><i class="bi bi-door-open me-1"></i>Sử dụng phòng</button></li>
         ${isAdmin ? '<li class="nav-item"><button class="nav-link" data-tab="finance"><i class="bi bi-graph-up-arrow me-1"></i>Doanh thu & công nợ</button></li>' : ''}
       </ul>
-      <div class="d-flex gap-2 align-items-center">
+      <div class="d-flex flex-wrap gap-2 align-items-center">
         <span class="small text-muted" id="updatedAt"></span>
         <button class="btn btn-outline-secondary" id="btnRefresh" title="Làm mới số liệu"><i class="bi bi-arrow-clockwise"></i></button>
         <button class="btn btn-outline-success" id="btnCsv"><i class="bi bi-filetype-csv me-1"></i>Xuất CSV</button>

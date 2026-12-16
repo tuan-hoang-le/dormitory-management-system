@@ -6,18 +6,24 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import vn.edu.ktx.dms.billing.BillingDtos.*;
+import vn.edu.ktx.dms.common.BusinessException;
 import vn.edu.ktx.dms.domain.InvoiceStatus;
 import vn.edu.ktx.dms.domain.UtilityType;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
 public class BillingController {
 
+    private static final long GENERATE_WAIT_SECONDS = 30;
+
     private final UtilityReadingService readingService;
     private final InvoiceService invoiceService;
+    private final ReentrantLock generateLock = new ReentrantLock(true);
 
     @GetMapping("/utility-readings")
     @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
@@ -88,7 +94,23 @@ public class BillingController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
     public GenerateResult generate(@Valid @RequestBody GenerateRequest body) {
-        return invoiceService.generate(body);
+        if (!acquireGenerateLock()) {
+            throw BusinessException.conflict("Đang có người lập hóa đơn, vui lòng thử lại sau ít phút");
+        }
+        try {
+            return invoiceService.generate(body);
+        } finally {
+            generateLock.unlock();
+        }
+    }
+
+    private boolean acquireGenerateLock() {
+        try {
+            return generateLock.tryLock(GENERATE_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     @PostMapping("/invoices/{id}/items")
@@ -125,6 +147,23 @@ public class BillingController {
     @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
     public InvoiceDetail confirmTransfer(@PathVariable Long id) {
         return invoiceService.confirmTransfer(id);
+    }
+
+    public record RejectTransferRequest(
+            @jakarta.validation.constraints.NotBlank(message = "Vui lòng nhập lý do")
+            @jakarta.validation.constraints.Size(max = 300, message = "Lý do tối đa 300 ký tự") String note) {
+    }
+
+    @PostMapping("/invoices/{id}/reject-transfer")
+    @PreAuthorize("hasRole('STAFF')")
+    public InvoiceDetail rejectTransfer(@PathVariable Long id, @Valid @RequestBody RejectTransferRequest body) {
+        return invoiceService.rejectTransfer(id, body.note());
+    }
+
+    @GetMapping("/fees/candidates")
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public List<FeeCandidate> feeCandidates(@RequestParam String billingPeriod) {
+        return invoiceService.feeCandidates(billingPeriod);
     }
 
     @PostMapping("/fees/other")

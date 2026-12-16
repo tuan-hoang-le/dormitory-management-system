@@ -28,6 +28,7 @@ public class RegistrationService {
     private final RoomAssignmentService assignmentService;
     private final CurrentUser currentUser;
     private final vn.edu.ktx.dms.notification.NotificationService notifications;
+    private final vn.edu.ktx.dms.security.StaffScope staffScope;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -58,6 +59,16 @@ public class RegistrationService {
                         || r.getStudent().getFullName().toLowerCase(Locale.ROOT).contains(q)
                         || (r.getPreferredRoom() != null && r.getPreferredRoom().getRoomCode().toLowerCase(Locale.ROOT).contains(q)))
                 .map(r -> toResponse(r, assignedRoomByReg.get(r.getId())))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<RegistrationResponse> listPendingInScope() {
+        java.util.Set<String> scope = staffScope.buildings();
+        return registrationRepository.findAllDetailed().stream()
+                .filter(r -> r.getStatus() == RegistrationStatus.PENDING)
+                .filter(r -> vn.edu.ktx.dms.security.StaffScope.allows(scope, r.getPreferredRoom()))
+                .map(r -> toResponse(r, null))
                 .toList();
     }
 
@@ -153,6 +164,7 @@ public class RegistrationService {
         if (registration.getStatus() != RegistrationStatus.PENDING) {
             throw BusinessException.conflict("Yêu cầu đăng ký đã được xử lý (trạng thái: " + registration.getStatus() + ")");
         }
+        if (registration.getPreferredRoom() != null) staffScope.require(registration.getPreferredRoom());
         registration.setStatus(RegistrationStatus.REJECTED);
         registration.setRejectionReason(req.reason().trim());
         registration.setReviewedBy(currentUser.accountRef());

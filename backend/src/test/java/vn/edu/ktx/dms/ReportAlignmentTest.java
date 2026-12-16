@@ -114,10 +114,11 @@ class ReportAlignmentTest {
 
     @Test
     void profileAndPriorityOrderTheRegistrationQueue() throws Exception {
-        mvc.perform(json(put("/api/students/me"), "{\"email\":\"khoi@student.edu.vn\",\"hometown\":\"Bắc Ninh\",\"idNumber\":\"027203001111\",\"priorityGroup\":\"CHINH_SACH\"}").with(SV006))
-                .andExpect(jsonPath("$.priorityLabel", containsString("thương binh")))
+        mvc.perform(json(put("/api/students/me"), "{\"email\":\"khoi@student.edu.vn\",\"hometown\":\"Bắc Ninh\",\"idNumber\":\"027203001111\"}").with(SV006))
                 .andExpect(jsonPath("$.hometown").value("Bắc Ninh"));
         mvc.perform(json(put("/api/students/me"), "{\"idNumber\":\"123\"}").with(SV006)).andExpect(status().isBadRequest());
+        Long sv006 = jdbc.queryForObject("SELECT student_id FROM students WHERE student_code = 'SV006'", Long.class);
+        mvc.perform(json(put("/api/students/" + sv006), "{\"fullName\":\"Sinh viên sáu\",\"priorityGroup\":\"CHINH_SACH\"}").with(STAFF)).andExpect(status().isOk());
         mvc.perform(json(post("/api/registrations"), "{\"preferredRoomId\":2}").with(SV004)).andExpect(status().isCreated());
         mvc.perform(json(post("/api/registrations"), "{\"preferredRoomId\":2}").with(SV006)).andExpect(status().isCreated());
         // SV006 gửi sau nhưng thuộc diện ưu tiên nên đứng đầu hàng chờ
