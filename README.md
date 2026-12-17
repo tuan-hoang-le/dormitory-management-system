@@ -11,7 +11,7 @@
 | **Môn học** | Cơ sở dữ liệu |
 | **Mã lớp** | MAT3507 |
 | **Giảng viên hướng dẫn** | TS. Nguyễn Thị Bích Thủy |
-| **Nhóm thực hiện** | Nhóm 6 — xem [Chương 13](#chương-13-phân-công-công-việc) |
+| **Nhóm thực hiện** | Nhóm 6 — xem [Chương 12](#chương-12-phân-công-công-việc) |
 | **Mã nguồn** | https://github.com/tuan-hoang-le/dormitory-management-system |
 
 ---
@@ -26,12 +26,11 @@
 6. [Luồng nghiệp vụ](#chương-6-luồng-nghiệp-vụ)
 7. [Bảo mật](#chương-7-bảo-mật)
 8. [Hiệu năng và khả năng chịu tải](#chương-8-hiệu-năng-và-khả-năng-chịu-tải)
-9. [Giao diện người dùng](#chương-9-giao-diện-người-dùng)
-10. [Kiểm thử](#chương-10-kiểm-thử)
-11. [Cài đặt và triển khai](#chương-11-cài-đặt-và-triển-khai)
-12. [Hạn chế và hướng phát triển](#chương-12-hạn-chế-và-hướng-phát-triển)
-13. [Phân công công việc](#chương-13-phân-công-công-việc)
-14. [Kết luận](#chương-14-kết-luận)
+9. [Kiểm thử](#chương-9-kiểm-thử)
+10. [Cài đặt và triển khai](#chương-10-cài-đặt-và-triển-khai)
+11. [Hạn chế và hướng phát triển](#chương-11-hạn-chế-và-hướng-phát-triển)
+12. [Phân công công việc](#chương-12-phân-công-công-việc)
+13. [Kết luận](#chương-13-kết-luận)
 - [Tài liệu tham khảo](#tài-liệu-tham-khảo) · [Phụ lục](#phụ-lục)
 
 ---
@@ -1122,34 +1121,13 @@ Ví dụ trang Sinh viên có hàng nghìn bản ghi nhưng **không tải hết
 
 ### 8.4. Đúng dữ liệu khi đồng thời
 
-Chịu tải không chỉ là "không sập" mà còn là **không sai dữ liệu**. Xem [4.9](#49-giao-dịch-và-xử-lý-đồng-thời) và kết quả `ConcurrencyTest` ở [Chương 10](#chương-10-kiểm-thử).
+Chịu tải không chỉ là "không sập" mà còn là **không sai dữ liệu**. Xem [4.9](#49-giao-dịch-và-xử-lý-đồng-thời) và kết quả `ConcurrencyTest` ở [Chương 9](#chương-9-kiểm-thử).
 
 ---
 
-## Chương 9. Giao diện người dùng
+## Chương 9. Kiểm thử
 
-> Ảnh chụp màn hình đặt trong thư mục `docs/images/`.
-
-| Trang | Vai trò | Ảnh |
-|---|---|---|
-| Đăng nhập / Đăng ký / Quên mật khẩu | Tất cả | ![Đăng nhập](docs/images/login.png) |
-| Tổng quan sinh viên | Sinh viên | ![Tổng quan SV](docs/images/dashboard-student.png) |
-| Tổng quan nhân viên | Nhân viên | ![Tổng quan NV](docs/images/dashboard-staff.png) |
-| Quản lý sinh viên | Nhân viên | ![Sinh viên](docs/images/students.png) |
-| Quản lý phòng | Nhân viên | ![Phòng](docs/images/rooms.png) |
-| Đăng ký & phân phòng | Sinh viên / Nhân viên | ![Đăng ký](docs/images/registrations.png) |
-| Hợp đồng | Nhân viên | ![Hợp đồng](docs/images/contracts.png) |
-| Hóa đơn & thanh toán VietQR | Sinh viên / Nhân viên | ![Thanh toán](docs/images/payments.png) |
-| Sự cố | Sinh viên / Nhân viên | ![Sự cố](docs/images/requests.png) |
-| Đề xuất & hộp việc | Nhân viên / Quản trị viên | ![Đề xuất](docs/images/approvals.png) |
-| Báo cáo | Nhân viên / Quản trị viên | ![Báo cáo](docs/images/reports.png) |
-| Quản lý tài khoản | Quản trị viên | ![Tài khoản](docs/images/accounts.png) |
-
----
-
-## Chương 10. Kiểm thử
-
-### 10.1. Kiểm thử tự động
+### 9.1. Kiểm thử tự động
 
 10 lớp kiểm thử tích hợp, tổng **65 ca**, chạy trên H2 ở chế độ tương thích MySQL nên không cần cài MySQL:
 
@@ -1172,7 +1150,7 @@ Chạy:
 cd backend; .\mvnw.cmd test
 ```
 
-### 10.2. Kiểm thử tải
+### 9.2. Kiểm thử tải
 
 ```powershell
 node tools/load-test.mjs 2000
@@ -1182,15 +1160,15 @@ Kịch bản gồm 3 giai đoạn: (1) đăng nhập N phiên, (2) N request T�
 
 ---
 
-## Chương 11. Cài đặt và triển khai
+## Chương 10. Cài đặt và triển khai
 
-### 11.1. Yêu cầu môi trường
+### 10.1. Yêu cầu môi trường
 
 - **JDK 17** trở lên.
 - **MySQL 8** hoặc **MariaDB 10.4+** (ví dụ XAMPP) chạy ở `localhost:3306`, user `root`.
 - (Tùy chọn) **Node.js 18+** để chạy công cụ đo tải.
 
-### 11.2. Chạy lần đầu
+### 10.2. Chạy lần đầu
 
 Chỉ dữ liệu khởi tạo:
 
@@ -1208,7 +1186,7 @@ $m="file:../database/mock"; $env:DB_DATA="file:../database/data.sql,$m/mo-rong-6
 
 Mở http://localhost:8080.
 
-### 11.3. Các lần chạy sau
+### 10.3. Các lần chạy sau
 
 Mở cửa sổ PowerShell mới (không đặt `DB_INIT`):
 
@@ -1216,7 +1194,7 @@ Mở cửa sổ PowerShell mới (không đặt `DB_INIT`):
 cd backend; .\mvnw.cmd spring-boot:run
 ```
 
-### 11.4. Xử lý lỗi thường gặp
+### 10.4. Xử lý lỗi thường gặp
 
 | Lỗi | Nguyên nhân | Cách xử lý |
 |---|---|---|
@@ -1225,7 +1203,7 @@ cd backend; .\mvnw.cmd spring-boot:run
 | `Schema-validation: missing table` | CSDL cũ chưa có bảng mới | Chạy các script trong `database/migrations/` theo thứ tự ngày |
 | `Port 8080 already in use` | Cổng bị chiếm | Đặt `$env:PORT="8081";` |
 
-### 11.5. Biến môi trường
+### 10.5. Biến môi trường
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
@@ -1239,7 +1217,7 @@ cd backend; .\mvnw.cmd spring-boot:run
 | `UPLOAD_DIR` | `../uploads` | Thư mục lưu file minh chứng |
 | `BANK_BIN`, `BANK_NAME`, `BANK_ACCOUNT_NO`, `BANK_ACCOUNT_NAME` | Tài khoản mẫu | Tài khoản nhận tiền VietQR, **phải đổi** trước khi dùng thật |
 
-### 11.6. Tài khoản mẫu
+### 10.6. Tài khoản mẫu
 
 Mật khẩu mọi tài khoản: `123456`.
 
@@ -1252,7 +1230,7 @@ Mật khẩu mọi tài khoản: `123456`.
 | `sv1001` … `sv1100` | Sinh viên | (dữ liệu mock) đã có phòng, hợp đồng, hóa đơn |
 | `sv1101` … `sv1200` | Sinh viên | (dữ liệu mock) chưa đăng ký, để tự thao tác |
 
-### 11.7. Đóng gói triển khai
+### 10.7. Đóng gói triển khai
 
 ```powershell
 cd backend; .\mvnw.cmd -DskipTests package
@@ -1263,7 +1241,7 @@ Khi chạy bằng `java -jar`, đặt `FRONTEND_DIR` trỏ tới thư mục `fro
 
 ---
 
-## Chương 12. Hạn chế và hướng phát triển
+## Chương 11. Hạn chế và hướng phát triển
 
 | Hạn chế | Ảnh hưởng | Hướng cải tiến |
 |---|---|---|
@@ -1278,7 +1256,7 @@ Khi chạy bằng `java -jar`, đặt `FRONTEND_DIR` trỏ tới thư mục `fro
 
 ---
 
-## Chương 13. Phân công công việc
+## Chương 12. Phân công công việc
 
 > *(Nhóm điền họ tên, MSSV và xác nhận phân công.)*
 
@@ -1300,7 +1278,7 @@ Khi chạy bằng `java -jar`, đặt `FRONTEND_DIR` trỏ tới thư mục `fro
 
 ---
 
-## Chương 14. Kết luận
+## Chương 13. Kết luận
 
 Nhóm đã xây dựng hoàn chỉnh một hệ thống quản lý ký túc xá trên nền web, đáp ứng đầy đủ các nhóm chức năng của đề bài và bổ sung thêm diện ưu tiên, thanh toán VietQR, đề xuất – duyệt, thông báo, quên mật khẩu.
 
