@@ -51,7 +51,9 @@ public class RegistrationService {
                 .thenComparing(r -> r.getStatus() == RegistrationStatus.PENDING ? PriorityGroup.rankOf(r.getStudent().getPriorityGroup()) : 0)
                 .thenComparing(r -> r.getStatus() == RegistrationStatus.PENDING ? r.getRegisteredAt() : LocalDateTime.MIN)
                 .thenComparing(RoomRegistration::getRegisteredAt, java.util.Comparator.reverseOrder());
+        java.util.Set<String> scope = staffScope.buildings();
         return list.stream()
+                .filter(r -> vn.edu.ktx.dms.security.StaffScope.allows(scope, r.getPreferredRoom()))
                 .sorted(user.isStudent() ? java.util.Comparator.comparing(RoomRegistration::getRegisteredAt).reversed() : queue)
                 .filter(r -> status == null || r.getStatus() == status)
                 .filter(r -> q.isEmpty()
@@ -130,6 +132,7 @@ public class RegistrationService {
         if (registration.getStatus() != RegistrationStatus.PENDING) {
             throw BusinessException.conflict("Yêu cầu đăng ký đã được xử lý (trạng thái: " + registration.getStatus() + ")");
         }
+        if (registration.getPreferredRoom() != null) staffScope.require(registration.getPreferredRoom());
 
         Long targetRoomId = (req != null && req.roomId() != null)
                 ? req.roomId()

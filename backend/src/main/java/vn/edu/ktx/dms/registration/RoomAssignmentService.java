@@ -27,6 +27,7 @@ public class RoomAssignmentService {
     private final RoomRegistrationRepository registrationRepository;
     private final StudentRepository studentRepository;
     private final RoomRepository roomRepository;
+    private final ContractRepository contractRepository;
     private final RoomOccupancyService occupancyService;
     private final CurrentUser currentUser;
     private final vn.edu.ktx.dms.notification.NotificationService notifications;
@@ -172,6 +173,11 @@ public class RoomAssignmentService {
 
         Room room = lockRoom(current.getRoom().getId());
         staffScope.require(room);
+        // Trả phòng khi hợp đồng còn hiệu lực sẽ vẫn bị lập hóa đơn và bỏ qua bước duyệt, kiểm tra công nợ
+        contractRepository.findFirstByStudentIdAndStatus(student.getId(), ContractStatus.ACTIVE).ifPresent(c -> {
+            throw BusinessException.badRequest("Sinh viên đang có hợp đồng hiệu lực " + c.getContractCode()
+                    + ". Hãy đề xuất kết thúc hợp đồng; khi được duyệt, hệ thống tự ghi nhận trả phòng");
+        });
         LocalDate endDate = req.endDate() != null ? req.endDate() : LocalDate.now(clock);
         if (endDate.isBefore(current.getStartDate())) {
             throw BusinessException.badRequest("Ngày trả phòng không được trước ngày bắt đầu cư trú (" + current.getStartDate() + ")");

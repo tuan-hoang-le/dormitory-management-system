@@ -13,6 +13,7 @@ import vn.edu.ktx.dms.priority.PriorityRequestService;
 import vn.edu.ktx.dms.repository.*;
 import vn.edu.ktx.dms.security.AccountPrincipal;
 import vn.edu.ktx.dms.security.CurrentUser;
+import vn.edu.ktx.dms.security.StaffScope;
 import vn.edu.ktx.dms.student.StudentDtos.*;
 
 import java.time.Clock;
@@ -20,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -38,6 +40,7 @@ public class StudentService {
     private final PriorityRequestService priorityRequests;
     private final PasswordEncoder passwordEncoder;
     private final CurrentUser currentUser;
+    private final StaffScope staffScope;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -48,7 +51,10 @@ public class StudentService {
         String fac = normalizeLower(faculty);
         String cls = normalizeLower(className);
 
+        Set<String> scope = staffScope.buildings();
+        Map<Long, String> buildingByStudent = scope == null ? Map.of() : staffScope.buildingByStudent();
         return studentRepository.findAllWithAccount().stream()
+                .filter(s -> StaffScope.allowsStudent(scope, buildingByStudent, s.getId()))
                 .filter(s -> status == null || s.getStatus() == status)
                 .filter(s -> fac.isEmpty() || matchesExact(s.getFaculty(), fac))
                 .filter(s -> cls.isEmpty() || matchesExact(s.getClassName(), cls))
@@ -96,6 +102,7 @@ public class StudentService {
         }
         Student student = studentRepository.findDetailById(id)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy sinh viên"));
+        staffScope.requireStudent(id);
         RoomAssignment active = assignmentRepository.findByStudentIdAndStatus(id, AssignmentStatus.ACTIVE).orElse(null);
         return toResponse(student, active);
     }
@@ -230,6 +237,7 @@ public class StudentService {
     public StudentResponse update(Long id, UpdateRequest req) {
         Student student = studentRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy sinh viên"));
+        staffScope.requireStudent(id);
 
         if (StringUtils.hasText(req.studentCode())) {
             String code = req.studentCode().trim();
@@ -277,6 +285,7 @@ public class StudentService {
     public DeleteResult delete(Long id) {
         Student student = studentRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> BusinessException.notFound("Không tìm thấy sinh viên"));
+        staffScope.requireStudent(id);
         if (assignmentRepository.existsByStudentIdAndStatus(id, AssignmentStatus.ACTIVE)) {
             throw BusinessException.conflict("Sinh viên đang cư trú tại ký túc xá, vui lòng làm thủ tục trả phòng trước khi xóa");
         }
