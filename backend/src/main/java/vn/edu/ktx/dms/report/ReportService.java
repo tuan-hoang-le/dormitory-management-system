@@ -42,7 +42,10 @@ public class ReportService {
                 .collect(Collectors.toMap(a -> a.getStudent().getId(), a -> a.getRoom().getRoomCode(), (a, b) -> a));
         Set<Long> everAssigned = new HashSet<>(assignmentRepository.findStudentIdsEverAssigned());
 
+        Set<String> scope = staffScope.buildings();
+        Map<Long, String> buildingByStudent = scope == null ? Map.of() : staffScope.buildingByStudent();
         List<StudentRow> rows = studentRepository.findAll().stream()
+                .filter(s -> StaffScope.allowsStudent(scope, buildingByStudent, s.getId()))
                 .filter(s -> !StringUtils.hasText(faculty) || faculty.equalsIgnoreCase(s.getFaculty()))
                 .filter(s -> !StringUtils.hasText(className) || className.equalsIgnoreCase(s.getClassName()))
                 .sorted(Comparator.comparing(Student::getStudentCode))
